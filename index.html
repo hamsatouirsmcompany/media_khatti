@@ -40,7 +40,7 @@ form{display:grid;gap:10px;background:var(--card);padding:16px;border-radius:14p
 <body>
 <div id="app"></div><div id="msg" role="status"></div>
 <script>
-const API = 'PUT_YOUR_APPS_SCRIPT_URL_HERE';
+const API = 'https://script.google.com/macros/s/AKfycbyWP4e104JVAw8qTp6cyxhVPgE785j0i11mJIP6UJ8oo8yF7HrnN84q9OLKK0FGc5vdhw/exec';
 let token = sessionStorage.getItem('t'), D, tab, from = '', term = '';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
