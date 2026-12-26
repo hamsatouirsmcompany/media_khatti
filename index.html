@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ميديا خطى</title>
+<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0b4563;--teal:#2f8fb3;--brick:#a8432f;--gold:#c59a45;--bg:#f3f9fb;--card:#fff;--ink:#12303f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Tajawal,sans-serif}
+h1,h2,.num{font-family:'Reem Kufi',sans-serif;color:var(--navy);margin:0}
+header{background:var(--card);border-bottom:3px solid var(--gold);display:flex;gap:12px;align-items:center;padding:8px 16px;flex-wrap:wrap}
+header img{width:64px}header h1{flex:1}
+main{max-width:980px;margin:auto;padding:16px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+button,input,select,textarea{font:inherit;padding:8px 12px;border:1px solid #b9d3de;border-radius:8px;background:var(--card);color:var(--ink)}
+button{background:var(--navy);color:#fff;border-color:var(--navy);cursor:pointer}
+nav button{background:none;color:var(--navy)}nav button.on{background:var(--navy);color:#fff}
+:focus-visible{outline:3px solid var(--gold)}
+form{display:grid;gap:10px;background:var(--card);padding:16px;border-radius:14px;margin-bottom:16px}
+#login{max-width:340px;margin:6vh auto;text-align:center;border-top:4px solid var(--navy)}
+#login img{width:220px;margin:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));background:var(--navy);border-radius:18px 80px 18px 18px;padding:16px;margin-bottom:16px}
+.stats div{color:#fff;text-align:center}.stats .num{color:#fff;font-size:2.4rem;display:block}
+.item{background:var(--card);border-radius:12px;padding:12px 16px;margin:10px 0;border-right:5px solid var(--teal)}
+.item.due{border-color:var(--brick)}.item.ok{border-color:var(--gold)}
+.item p{margin:4px 0;white-space:pre-wrap}
+.path{height:12px;background:#dcebf1;border-radius:9px;overflow:hidden;margin:8px 0}
+.path i{display:block;height:100%;background:linear-gradient(90deg,var(--navy),var(--teal))}
+.dot{display:inline-block;min-width:22px;background:var(--brick);color:#fff;transform:rotate(45deg);font-size:13px;margin-right:6px}
+.dot b{display:block;transform:rotate(-45deg)}
+#msg{position:fixed;bottom:16px;right:16px;left:16px;text-align:center;pointer-events:none}
+#msg span{background:var(--ink);color:#fff;padding:8px 16px;border-radius:8px}
+</style>
+</head>
+<body>
+<div id="app"></div><div id="msg" role="status"></div>
+<script>
+const API = 'PUT_YOUR_APPS_SCRIPT_URL_HERE';
+let token = sessionStorage.getItem('t'), D, tab, from = '';
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const toast = t => { $('#msg').innerHTML = t ? `<span>${esc(t)}</span>` : ''; if (t) setTimeout(() => toast(''), 3500); };
+const pf = { instagram: 'إنستجرام', facebook: 'فيسبوك' };
+const ty = { comment: 'كومنت', message: 'رسالة خاص' };
+const opts = o => Object.entries(o).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+
+async function call(action, data = {}) {
+  document.body.style.cursor = 'wait';
+  try {
+    const r = await (await fetch(API, { method: 'POST', body: JSON.stringify({ action, token, ...data }) })).json();
+    if (!r.ok) throw new Error(r.error);
+    return r.data;
+  } catch (e) {
+    if (e.message === 'auth') logout(); else toast(e.message);
+    throw e;
+  } finally { document.body.style.cursor = ''; }
+}
+async function run(action, data, ok) { D = await call(action, data); render(); if (ok) toast(ok); }
+function logout() { token = D = null; sessionStorage.clear(); loginView(); }
+function loginView() {
+  $('#app').innerHTML = `<main><form id="login"><img src="logo.png" alt="خطى للحج والعمرة"><h2>ميديا خطى</h2>
+  <input name="user" placeholder="اسم المستخدم" required><input name="pass" type="password" placeholder="الباسورد" required><button>دخول</button></form></main>`;
+}
+function stats(list) {
+  return `<div class="stats">${list.map(([n, l]) => `<div><span class="num">${n}</span>${l}</div>`).join('')}</div>`;
+}
+const inRange = x => !from || x.date >= from;
+function count(c, l) {
+  const done = c.filter(x => x.status === 'done');
+  const hrs = done.reduce((s, x) => s + (new Date(x.doneAt) - new Date(x.date)) / 36e5, 0);
+  return { com: c.filter(x => x.type === 'comment').length, msg: c.filter(x => x.type === 'message').length,
+    done: done.length, wait: c.length - done.length, rate: c.length ? Math.round(done.length / c.length * 100) : 0,
+    avg: done.length ? (hrs / done.length).toFixed(1) : '-', leads: l.length, subs: l.filter(x => x.status === 'subscribed').length };
+}
+const views = {
+  dash() {
+    const c = D.contacts.filter(inRange), l = D.leads.filter(inRange), t = count(c, l);
+    return `<p>من تاريخ <input type="date" id="from" value="${from}"></p>` +
+      stats([[t.com,'كومنت'],[t.msg,'رسالة خاص'],[t.rate+'%','نسبة الرد'],[t.leads,'مهتم'],[t.subs,'مشترك']]) +
+      `<p>إنستجرام: ${c.filter(x => x.platform === 'instagram').length} | فيسبوك: ${c.filter(x => x.platform === 'facebook').length}</p>` +
+      (D.staff.map(s => {
+        const k = count(c.filter(x => x.staff === s.user), l.filter(x => x.staff === s.user));
+        return `<div class="item"><h2>${esc(s.name)}</h2><div class="path"><i style="width:${k.rate}%"></i></div>
+        <p>رد على ${k.done} ولسه ${k.wait} (${k.rate}%). متوسط وقت الرد: ${k.avg} ساعة.</p>
+        <p>كومنت ${k.com}، خاص ${k.msg}، مهتمين ${k.leads}، مشتركين ${k.subs}</p></div>`;
+      }).join('') || '<p>ضيف أول موظف من تبويب الموظفين.</p>');
+  },
+  add() {
+    return `<form id="addContacts"><h2>إضافة ناس للرد عليهم</h2>
+    <textarea name="handles" rows="6" placeholder="اسم أو يوزر في كل سطر" required></textarea>
+    <select name="platform">${opts(pf)}</select><select name="type">${opts(ty)}</select>
+    <select name="staff" required>${D.staff.map(s => `<option value="${esc(s.user)}">${esc(s.name)}</option>`).join('')}</select>
+    <input name="note" placeholder="ملاحظة أو لينك البوست (اختياري)"><button>إضافة</button></form>`;
+  },
+  staff() {
+    return `<form id="addStaff"><h2>إضافة موظف أو تغيير الباسورد</h2><input name="name" placeholder="الاسم" required>
+    <input name="user" placeholder="اسم المستخدم" required><input name="pass" type="password" minlength="6" placeholder="باسورد (6 حروف على الأقل)" required><button>حفظ الموظف</button></form>` +
+    D.staff.map(s => `<div class="item">${esc(s.name)} (${esc(s.user)})</div>`).join('');
+  },
+  tasks() {
+    const list = [...D.contacts].sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.date.localeCompare(a.date));
+    return list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
+    <p>${ty[c.type]} على ${pf[c.platform]}${D.me.role === 'manager' ? '، مع ' + esc(c.staff) : ''}</p><p>${esc(c.note)}</p>
+    ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>` : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حد مستني رد.</p>';
+  },
+  leads(onlyDue) {
+    const list = D.leads.filter(l => !onlyDue || l.due).reverse();
+    return (onlyDue ? '<h2>متابعات النهارده</h2>' : `<form id="addLead"><h2>إضافة مهتم</h2><input name="name" placeholder="اسم المهتم" required>
+    <select name="platform">${opts(pf)}</select><textarea name="details" placeholder="التفاصيل"></textarea><button>إضافة المهتم</button></form>`) +
+    (list.map(l => `<div class="item ${l.due ? 'due' : l.status === 'subscribed' ? 'ok' : ''}"><b>${esc(l.name)}</b>
+    <p>${pf[l.platform]}، ${l.status === 'subscribed' ? 'مشترك' : 'جاري المتابعة'}، آخر متابعة ${new Date(l.lastFollow).toLocaleDateString('ar-EG')}</p>
+    <textarea aria-label="التفاصيل" style="width:100%">${esc(l.details)}</textarea>
+    <button data-lead="${l.id}" data-s="following">تابعت النهارده</button> <button data-lead="${l.id}" data-s="subscribed">اشترك</button></div>`).join('') ||
+    `<p>${onlyDue ? 'مفيش متابعات متأخرة، تمام كده.' : 'لسه مفيش مهتمين.'}</p>`);
+  },
+  alerts() {
+    const wait = D.contacts.filter(c => c.status !== 'done').length;
+    return (wait ? `<div class="item due">عندك ${wait} لسه محتاجين رد.</div>` : '') + views.leads(true);
+  }
+};
+function render() {
+  const boss = D.me.role === 'manager';
+  const tabs = boss ? { dash: 'التحليلات', add: 'إضافة أسامي', tasks: 'الردود', leads: 'المهتمين', staff: 'الموظفين' }
+    : { alerts: 'الإشعارات', tasks: 'الردود', leads: 'المهتمين' };
+  if (!tabs[tab]) tab = Object.keys(tabs)[0];
+  const n = D.leads.filter(l => l.due).length + D.contacts.filter(c => c.status !== 'done').length;
+  $('#app').innerHTML = `<header><img src="logo.png" alt="خطى"><h1>ميديا خطى</h1><span>${esc(D.me.name)}</span>
+  <button data-act="refresh">تحديث</button><button data-act="out">خروج</button></header><main><nav>${Object.entries(tabs).map(([k, v]) =>
+  `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${v}${k === 'alerts' && n ? `<span class="dot"><b>${n}</b></span>` : ''}</button>`).join('')}</nav>${views[tab]()}</main>`;
+}
+document.addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, v = Object.fromEntries(new FormData(f)), btn = f.querySelector('button');
+  btn.disabled = true;
+  try {
+    if (f.id === 'login') { token = (await call('login', v)).token; sessionStorage.setItem('t', token); tab = ''; await run('get'); }
+    else {
+      if (v.handles) v.handles = v.handles.split('\n').map(x => x.trim()).filter(Boolean);
+      await run(f.id, v, 'اتحفظ');
+    }
+  } catch { btn.disabled = false; }
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.tab) { tab = d.tab; render(); }
+  else if (d.act === 'out') logout();
+  else if (d.act === 'refresh') run('get');
+  else if (d.done) { b.disabled = true; run('done', { id: d.done, reply: b.parentNode.querySelector('input').value }, 'تمام').catch(() => b.disabled = false); }
+  else if (d.lead) { b.disabled = true; run('lead', { id: d.lead, status: d.s, details: b.parentNode.querySelector('textarea').value }, 'اتحفظ').catch(() => b.disabled = false); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'from') { from = e.target.value; render(); } });
+token ? run('get').catch(loginView) : loginView();
+</script>
+</body>
+</html>
