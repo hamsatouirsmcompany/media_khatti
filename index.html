@@ -8,16 +8,16 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#0b4563">
-<link href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@500;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Mada:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--navy:#0b4563;--teal:#2f8fb3;--brick:#a8432f;--gold:#c59a45;--bg:#f3f9fb;--card:#fff;--ink:#12303f}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Tajawal,sans-serif}
-h1,h2,.num{font-family:'Reem Kufi',sans-serif;color:var(--navy);margin:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 'SF Mada',Mada,sans-serif}
+h1,h2,.num{font-family:'SF Mada',Mada,sans-serif;color:var(--navy);margin:0}
 header{background:var(--card);border-bottom:3px solid var(--gold);display:flex;gap:12px;align-items:center;padding:8px 16px;flex-wrap:wrap}
 header img{width:64px}header h1{flex:1;white-space:nowrap}
 @media(max-width:600px){header{gap:6px}header img{width:40px}header h1{font-size:1.2rem}.stats{grid-template-columns:1fr 1fr}.stats .num{font-size:1.6rem}}
-main{max-width:980px;margin:auto;padding:16px;width:100%;min-width:0}
+main{max-width:1180px;margin:auto;padding:16px;width:100%;min-width:0}
 .layout{display:flex;align-items:stretch;min-height:calc(100vh - 90px)}
 nav{display:flex;flex-direction:column;gap:6px;width:180px;flex:none;padding:12px 8px;background:var(--card);border-left:1px solid #d5e6ed}
 .menu{display:none}
@@ -43,6 +43,20 @@ form{display:grid;gap:10px;background:var(--card);padding:16px;border-radius:14p
 .dot b{display:block;transform:rotate(-45deg)}
 #msg{position:fixed;bottom:16px;right:16px;left:16px;text-align:center;pointer-events:none}
 #msg span{background:var(--ink);color:#fff;padding:8px 16px;border-radius:8px}
+@font-face{font-family:'SF Mada';src:local('SF Mada'),url(sf-mada.woff2) format('woff2'),url(sf-mada.ttf) format('truetype');font-display:swap}
+.board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.w2{grid-column:span 2}.w3{grid-column:span 3}.w6{grid-column:span 6}
+.card{background:var(--card);border-radius:6px 28px 6px 6px;padding:16px;border-top:3px solid var(--navy)}
+.card h2::before{content:'';display:inline-block;width:10px;height:10px;background:var(--brick);transform:rotate(45deg);margin-left:10px}
+.hero{display:flex;gap:24px;align-items:center;flex-wrap:wrap;background:var(--navy);color:#fff;border-radius:8px 110px 8px 8px;padding:24px;border-bottom:4px solid var(--gold)}.hero h2{color:#fff}
+.gauge{width:170px;height:170px;border-radius:50%;background:radial-gradient(var(--navy) 62%,#0000 63%),conic-gradient(var(--gold) calc(var(--v)*1%),#ffffff26 0);display:grid;place-content:center;text-align:center}.gauge b{font-size:2.4rem;line-height:1.2}
+.kpi strong{display:block;font-size:2rem;color:var(--navy)}.kpi small{display:block}.up{color:#17724f}.down{color:var(--brick)}
+.line{width:100%;height:200px}.key{display:flex;gap:8px;align-items:center;margin:4px 0}.key b{margin-right:auto}.key i{width:10px;height:10px}
+.donut{width:150px;height:150px;border-radius:50%;margin:8px auto;display:grid;place-content:center}.donut b{background:var(--card);border-radius:50%;width:100px;height:100px;display:grid;place-content:center;font-size:1.6rem}
+.step{display:flex;justify-content:space-between;color:#fff;padding:8px 14px;margin:6px auto;border-radius:4px 18px 4px 4px;min-width:130px}
+.heat{display:grid;grid-template-columns:60px repeat(6,1fr);gap:3px;text-align:center}.heat i{font-style:normal;border-radius:4px;min-height:28px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:8px;text-align:right;border-bottom:1px solid #dcebf1}
+.range{margin-bottom:12px}
+@media(max-width:700px){.w3,.w6{grid-column:span 6}.w2{grid-column:span 3}.hero{justify-content:center}}
 </style>
 </head>
 <body>
@@ -77,8 +91,10 @@ function loginView() {
 function stats(list) {
   return `<div class="stats">${list.map(([n, l]) => `<div><span class="num">${n}</span>${l}</div>`).join('')}</div>`;
 }
-let to = '';
-const inRange = x => { const d = (x.sentAt || x.date).slice(0, 10); return (!from || d >= from) && (!to || d <= to); };
+const key = d => new Date(d).toLocaleDateString('en-CA');
+let to = key(new Date());
+from = key(Date.now() - 29 * 864e5);
+const inRange = x => { const d = key(x.sentAt || x.date); return (!from || d >= from) && (!to || d <= to); };
 const who = u => esc(D.names[u] || u);
 const btn = (attr, label) => `<button ${attr}>${label}</button>`;
 const tools = (sh, id, fields) => Object.entries(fields).map(([f, l]) => btn(`data-edit="${f}" data-sheet="${sh}" data-id="${id}"`, 'تعديل ' + l)).join(' ') +
@@ -109,16 +125,53 @@ function dates() {
 }
 const views = {
   dash() {
-    const c = D.contacts.filter(inRange), l = D.leads.filter(inRange), t = count(c, l);
-    return `<p>من تاريخ <input type="date" id="from" value="${from}"> إلى <input type="date" id="to" value="${to}"> <button data-act="csv">تصدير CSV</button></p>` +
-      stats([[t.com,'كومنت'],[t.msg,'رسالة خاص'],[t.rate+'%','نسبة الرد'],[t.leads,'مهتم'],[t.subs,'مشترك']]) +
-      `<p>${Object.entries(pf).map(([p, n]) => `${n}: ${c.filter(x => x.platform === p).length}`).join(' | ')}</p>` + chart(D.contacts) +
-      (D.staff.map(s => {
-        const k = count(c.filter(x => x.staff === s.user), l.filter(x => x.staff === s.user));
-        return `<div class="item"><h2>${esc(s.name)}</h2><div class="path"><i style="width:${k.rate}%"></i></div>
-        <p>رد على ${k.done} ولسه ${k.wait} (${k.rate}%). متوسط وقت الرد: ${k.avg} ساعة.</p>
-        <p>كومنت ${k.com}، خاص ${k.msg}، مهتمين ${k.leads}، مشتركين ${k.subs}</p></div>`;
-      }).join('') || '<p>ضيف أول موظف من تبويب الموظفين.</p>');
+    const at = x => new Date(x.sentAt || x.date), shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return key(d); };
+    const end = to || key(new Date()), start = from && from <= end ? from : shift(end, -29);
+    const len = Math.round((new Date(end) - new Date(start)) / 864e5) + 1;
+    const pick = (list, a, b) => list.filter(x => key(at(x)) >= a && key(at(x)) <= b);
+    const c = pick(D.contacts, start, end), l = pick(D.leads, start, end), t = count(c, l);
+    const p = count(pick(D.contacts, shift(start, -len), shift(start, -1)), pick(D.leads, shift(start, -len), shift(start, -1)));
+    const num = n => n.toLocaleString('ar-EG'), pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+    const card = (w, title, body) => `<section class="card w${w}"><h2>${title}</h2>${body}</section>`;
+    const kpi = (label, v, old, unit = '') => `<div class="card w2 kpi"><span>${label}</span><strong>${num(v)}${unit}</strong><small class="${v < old ? 'down' : 'up'}">${v === old ? 'زي الفترة اللي قبلها' : (v > old ? '▲ ' : '▼ ') + num(Math.abs(v - old)) + unit + ' عن الفترة اللي قبلها'}</small></div>`;
+    const days = [...Array(Math.min(len, 92))].map((_, i) => shift(end, i + 1 - Math.min(len, 92)));
+    const series = type => days.map(d => c.filter(x => x.type === type && key(at(x)) === d).length);
+    const sc = series('comment'), sm = series('message'), max = Math.max(1, ...sc, ...sm);
+    const pts = s => s.map((v, i) => `${600 - i * 600 / Math.max(1, s.length - 1)},${190 - v / max * 180}`).join(' ');
+    const line = (s, col) => `<polygon points="600,190 ${pts(s)} ${600 - (s.length > 1 ? 600 : 0)},190" fill="${col}" opacity=".12"/><polyline points="${pts(s)}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
+    const colors = ['#0b4563', '#2f8fb3', '#c59a45', '#a8432f', '#6bb6cc', '#8a9ba5'];
+    const donut = rows => {
+      const sum = rows.reduce((s, r) => s + r[1], 0); let acc = 0;
+      const stops = rows.map((r, i) => `${colors[i]} ${pct(acc, sum)}% ${pct(acc += r[1], sum)}%`).join();
+      return `<div class="donut" style="background:conic-gradient(${sum ? stops : '#dcebf1 0 100%'})"><b>${num(sum)}</b></div>` + rows.map((r, i) => `<p class="key"><i style="background:${colors[i]}"></i>${r[0]}<b>${num(r[1])} (${num(pct(r[1], sum))}%)</b></p>`).join('');
+    };
+    const bars = rows => { const m = Math.max(1, ...rows.map(r => r[1])); return rows.map(r => `<p class="key">${r[0]}<b>${num(r[1])}</b></p><div class="path"><i style="width:${r[1] / m * 100}%"></i></div>`).join(''); };
+    const done = c.filter(x => x.status === 'done'), hours = done.map(x => (new Date(x.doneAt) - at(x)) / 36e5);
+    const speed = [['أقل من ساعة', 0, 1], ['من ساعة لـ 4', 1, 4], ['من 4 لـ 24', 4, 24], ['أكتر من يوم', 24, Infinity]].map(([n, a, b]) => [n, hours.filter(h => Math.max(0, h) >= a && Math.max(0, h) < b).length]);
+    const dayNames = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+    const heat = dayNames.map((_, d) => [...Array(6)].map((_, h) => c.filter(x => at(x).getDay() === d && Math.floor(at(x).getHours() / 4) === h).length));
+    const hot = Math.max(1, ...heat.flat());
+    const team = D.staff.map(s => ({ name: s.name, k: count(c.filter(x => x.staff === s.user), l.filter(x => x.staff === s.user)) })).sort((a, b) => b.k.done - a.k.done);
+    const tips = [];
+    if (t.wait) tips.push(`فيه ${num(t.wait)} لسه من غير رد، ابدأ بيهم.`);
+    if (c.length) {
+      const d = heat.map(r => r.reduce((a, b) => a + b, 0)); tips.push(`أكتر يوم فيه تفاعل: ${dayNames[d.indexOf(Math.max(...d))]}.`);
+    }
+    if (speed[3][1]) tips.push(`${num(speed[3][1])} رد اتأخر أكتر من يوم.`);
+    if (t.leads) tips.push(`من كل ${num(t.leads)} مهتم، اشترك ${num(t.subs)} (${num(pct(t.subs, t.leads))}%).`);
+    return `<div class="range">من <input type="date" id="from" value="${from}"> إلى <input type="date" id="to" value="${to}"> <button data-act="csv">تصدير CSV</button></div>
+    <div class="board">
+    <section class="hero w6"><div class="gauge" style="--v:${t.rate}"><b>${num(t.rate)}%</b><span>نسبة الرد</span></div><div><h2>قراءة الأداء</h2>${tips.map(x => `<p>◆ ${x}</p>`).join('') || '<p>مفيش بيانات في الفترة دي.</p>'}</div></section>
+    ${kpi('كومنتات', t.com, p.com)}${kpi('رسايل خاص', t.msg, p.msg)}${kpi('ردود', t.done, p.done)}
+    ${kpi('مهتمين', t.leads, p.leads)}${kpi('مشتركين', t.subs, p.subs)}${kpi('تحويل لمشترك', pct(t.subs, t.leads), pct(p.subs, p.leads), '%')}
+    ${card(6, 'حركة التفاعل اليومية', `<p><span style="color:#0b4563">■ كومنت</span> <span style="color:#2f8fb3">■ خاص</span> أعلى قيمة: ${num(max)}</p><svg viewBox="0 0 600 200" preserveAspectRatio="none" class="line" role="img" aria-label="التفاعل اليومي">${line(sc, '#0b4563')}${line(sm, '#2f8fb3')}</svg><p class="key">${days[0]}<b>${end}</b></p>`)}
+    ${card(3, 'خطى العميل', [['وصلنا', c.length], ['رديّنا', t.done], ['مهتم', t.leads], ['اشترك', t.subs]].map(([n, v], i) => `<div class="step" style="width:${100 - i * 16}%;background:${colors[i]}">${n}<b>${num(v)}</b></div>`).join(''))}
+    ${card(3, 'المنصات', donut(Object.entries(pf).map(([k, n]) => [n, c.filter(x => x.platform === k).length])))}
+    ${card(3, 'سرعة الرد', bars(speed) + `<p>متوسط وقت الرد: ${t.avg} ساعة</p>`)}
+    ${card(3, 'حالة المهتمين', donut([['جاري المتابعة', 'following'], ['مشترك', 'subscribed'], ['مش مهتم', 'lost']].map(([n, s]) => [n, l.filter(x => x.status === s).length])))}
+    ${card(6, 'أوقات الذروة', `<div class="heat"><span></span>${['12ص', '4ص', '8ص', '12م', '4م', '8م'].map(h => `<small>${h}</small>`).join('')}${heat.map((r, d) => `<small>${dayNames[d]}</small>${r.map(v => `<i style="background:rgba(47,143,179,${.08 + v / hot * .92})" title="${v}">${v || ''}</i>`).join('')}`).join('')}</div>`)}
+    ${card(6, 'ترتيب الفريق', `<div class="scroll"><table><tr><th>الموظف</th><th>وصله</th><th>رد</th><th>نسبة الرد</th><th>متوسط (ساعة)</th><th>مهتم</th><th>مشترك</th></tr>${team.map(({ name, k }, i) => `<tr><td>${i + 1}. ${esc(name)}</td><td>${num(k.done + k.wait)}</td><td>${num(k.done)}</td><td><div class="path"><i style="width:${k.rate}%"></i></div>${num(k.rate)}%</td><td>${k.avg}</td><td>${num(k.leads)}</td><td>${num(k.subs)}</td></tr>`).join('')}</table></div>`)}
+    </div>`;
   },
   add() {
     return `<form id="addContacts"><h2>إضافة ناس للرد عليهم</h2>
