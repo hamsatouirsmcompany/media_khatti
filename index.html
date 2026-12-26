@@ -12,11 +12,14 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Tajawal,sans-s
 h1,h2,.num{font-family:'Reem Kufi',sans-serif;color:var(--navy);margin:0}
 header{background:var(--card);border-bottom:3px solid var(--gold);display:flex;gap:12px;align-items:center;padding:8px 16px;flex-wrap:wrap}
 header img{width:64px}header h1{flex:1}
-main{max-width:980px;margin:auto;padding:16px}
-nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+main{max-width:980px;margin:auto;padding:16px;width:100%;min-width:0}
+.layout{display:flex;align-items:stretch;min-height:calc(100vh - 90px)}
+nav{display:flex;flex-direction:column;gap:6px;width:180px;flex:none;padding:12px 8px;background:var(--card);border-left:1px solid #d5e6ed}
+@media(max-width:600px){nav{width:108px;font-size:14px}main{padding:8px}}
+.search{width:100%}[hidden]{display:none!important}
 button,input,select,textarea{font:inherit;padding:8px 12px;border:1px solid #b9d3de;border-radius:8px;background:var(--card);color:var(--ink)}
 button{background:var(--navy);color:#fff;border-color:var(--navy);cursor:pointer}
-nav button{background:none;color:var(--navy)}nav button.on{background:var(--navy);color:#fff}
+nav button{background:none;color:var(--navy);text-align:right}nav button.on{background:var(--navy);color:#fff}
 :focus-visible{outline:3px solid var(--gold)}
 form{display:grid;gap:10px;background:var(--card);padding:16px;border-radius:14px;margin-bottom:16px}
 #login{max-width:340px;margin:6vh auto;text-align:center;border-top:4px solid var(--navy)}
@@ -37,8 +40,8 @@ form{display:grid;gap:10px;background:var(--card);padding:16px;border-radius:14p
 <body>
 <div id="app"></div><div id="msg" role="status"></div>
 <script>
-const API = 'https://script.google.com/macros/s/AKfycbyWP4e104JVAw8qTp6cyxhVPgE785j0i11mJIP6UJ8oo8yF7HrnN84q9OLKK0FGc5vdhw/exec';
-let token = sessionStorage.getItem('t'), D, tab, from = '';
+const API = 'PUT_YOUR_APPS_SCRIPT_URL_HERE';
+let token = sessionStorage.getItem('t'), D, tab, from = '', term = '';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const toast = t => { $('#msg').innerHTML = t ? `<span>${esc(t)}</span>` : ''; if (t) setTimeout(() => toast(''), 3500); };
@@ -106,29 +109,40 @@ const views = {
     ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>` : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حد مستني رد.</p>';
   },
   leads(onlyDue) {
-    const list = D.leads.filter(l => !onlyDue || l.due).reverse();
+    const list = D.leads.filter(l => l.status !== 'subscribed' && (!onlyDue || l.due)).reverse();
     return (onlyDue ? '<h2>متابعات النهارده</h2>' : `<form id="addLead"><h2>إضافة مهتم</h2><input name="name" placeholder="اسم المهتم" required>
     <select name="platform">${opts(pf)}</select><textarea name="details" placeholder="التفاصيل"></textarea><button>إضافة المهتم</button></form>`) +
-    (list.map(l => `<div class="item ${l.due ? 'due' : l.status === 'subscribed' ? 'ok' : ''}"><b>${esc(l.name)}</b>
-    <p>${pf[l.platform]}، ${l.status === 'subscribed' ? 'مشترك' : 'جاري المتابعة'}، آخر متابعة ${new Date(l.lastFollow).toLocaleDateString('ar-EG')}</p>
+    (list.map(l => `<div class="item ${l.due ? 'due' : ''}"><b>${esc(l.name)}</b>
+    <p>${pf[l.platform]}، جاري المتابعة، آخر متابعة ${new Date(l.lastFollow).toLocaleDateString('ar-EG')}</p>
     <textarea aria-label="التفاصيل" style="width:100%">${esc(l.details)}</textarea>
     <button data-lead="${l.id}" data-s="following">تابعت النهارده</button> <button data-lead="${l.id}" data-s="subscribed">اشترك</button></div>`).join('') ||
     `<p>${onlyDue ? 'مفيش متابعات متأخرة، تمام كده.' : 'لسه مفيش مهتمين.'}</p>`);
+  },
+  subs() {
+    return '<h2>الاشتراكات</h2>' + (D.leads.filter(l => l.status === 'subscribed').reverse().map(l => `<div class="item ok"><b>${esc(l.name)}</b>
+    <p>${pf[l.platform]}، مشترك من ${new Date(l.lastFollow).toLocaleDateString('ar-EG')}${D.me.role === 'manager' ? '، مع ' + esc(l.staff) : ''}</p>
+    <textarea aria-label="التفاصيل" style="width:100%">${esc(l.details)}</textarea>
+    <button data-lead="${l.id}" data-s="following">رجّعه للمتابعة</button></div>`).join('') || '<p>لسه مفيش مشتركين.</p>');
   },
   alerts() {
     const wait = D.contacts.filter(c => c.status !== 'done').length;
     return (wait ? `<div class="item due">عندك ${wait} لسه محتاجين رد.</div>` : '') + views.leads(true);
   }
 };
+function filter() {
+  const t = term.trim().toLowerCase();
+  document.querySelectorAll('.item').forEach(el => el.hidden = !!t && !el.textContent.toLowerCase().includes(t));
+}
 function render() {
   const boss = D.me.role === 'manager';
-  const tabs = boss ? { dash: 'التحليلات', add: 'إضافة أسامي', tasks: 'الردود', leads: 'المهتمين', staff: 'الموظفين' }
-    : { alerts: 'الإشعارات', tasks: 'الردود', leads: 'المهتمين' };
+  const tabs = boss ? { dash: 'التحليلات', add: 'إضافة أسامي', tasks: 'الردود', leads: 'المهتمين', subs: 'الاشتراكات', staff: 'الموظفين' }
+    : { alerts: 'الإشعارات', tasks: 'الردود', leads: 'المهتمين', subs: 'الاشتراكات' };
   if (!tabs[tab]) tab = Object.keys(tabs)[0];
   const n = D.leads.filter(l => l.due).length + D.contacts.filter(c => c.status !== 'done').length;
   $('#app').innerHTML = `<header><img src="logo.png" alt="خطى"><h1>ميديا خطى</h1><span>${esc(D.me.name)}</span>
-  <button data-act="refresh">تحديث</button><button data-act="out">خروج</button></header><main><nav>${Object.entries(tabs).map(([k, v]) =>
-  `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${v}${k === 'alerts' && n ? `<span class="dot"><b>${n}</b></span>` : ''}</button>`).join('')}</nav>${views[tab]()}</main>`;
+  <button data-act="refresh">تحديث</button><button data-act="out">خروج</button></header><div class="layout"><nav>${Object.entries(tabs).map(([k, v]) =>
+  `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${v}${k === 'alerts' && n ? `<span class="dot"><b>${n}</b></span>` : ''}</button>`).join('')}</nav><main>${tab === 'dash' || tab === 'add' ? '' : `<input type="search" class="search" value="${esc(term)}" placeholder="ابحث بالاسم أو التفاصيل" aria-label="بحث">`}${views[tab]()}</main></div>`;
+  filter();
 }
 document.addEventListener('submit', async e => {
   e.preventDefault();
@@ -145,12 +159,13 @@ document.addEventListener('submit', async e => {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.tab) { tab = d.tab; render(); }
+  if (d.tab) { tab = d.tab; term = ''; render(); }
   else if (d.act === 'out') logout();
   else if (d.act === 'refresh') run('get');
   else if (d.done) { b.disabled = true; run('done', { id: d.done, reply: b.parentNode.querySelector('input').value }, 'تمام').catch(() => b.disabled = false); }
-  else if (d.lead) { b.disabled = true; run('lead', { id: d.lead, status: d.s, details: b.parentNode.querySelector('textarea').value }, 'اتحفظ').catch(() => b.disabled = false); }
+  else if (d.lead) { b.disabled = true; run('lead', { id: d.lead, status: d.s, details: b.parentNode.querySelector('textarea').value }, d.s === 'subscribed' ? 'اتنقل للاشتراكات' : 'اتحفظ').catch(() => b.disabled = false); }
 });
+document.addEventListener('input', e => { if (e.target.type === 'search') { term = e.target.value; filter(); } });
 document.addEventListener('change', e => { if (e.target.id === 'from') { from = e.target.value; render(); } });
 token ? run('get').catch(loginView) : loginView();
 </script>
