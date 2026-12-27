@@ -99,6 +99,8 @@ let to = key(new Date());
 from = key(Date.now() - 29 * 864e5);
 const inRange = x => { const d = key(x.sentAt || x.date); return (!from || d >= from) && (!to || d <= to); };
 const who = u => esc(D.names[u] || u || 'كل الموظفين');
+let onlyMine = false;
+const isMine = c => D.me.role === 'manager' || c.staff === D.me.user;
 const hot = () => D.contacts.filter(c => c.urgent === '1' && c.status !== 'done');
 const btn = (attr, label) => `<button ${attr}>${label}</button>`;
 const tools = (sh, id, fields) => Object.entries(fields).map(([f, l]) => btn(`data-edit="${f}" data-sheet="${sh}" data-id="${id}"`, 'تعديل ' + l)).join(' ') +
@@ -203,12 +205,12 @@ const views = {
     D.staff.map(s => `<div class="item">${esc(s.name)} (${esc(s.user)}) ${btn(`data-newpass="${esc(s.user)}"`, 'باسورد جديد')} ${btn(`data-rename="${esc(s.user)}"`, 'تعديل الاسم')} ${btn(`data-toggle="${esc(s.user)}" data-v="${s.active === '0' ? '' : '0'}"`, s.active === '0' ? 'تشغيل' : 'إيقاف')}</div>`).join('');
   },
   tasks() {
-    const list = D.contacts.filter(c => !show || (c.status === 'done') === (show === 'done')).sort((a, b) => String(a.sentAt || a.date).localeCompare(b.sentAt || b.date));
-    return `<p>${[['new', 'لسه من غير رد'], ['done', 'اترد عليهم'], ['', 'الكل']].map(([v, n]) => `<button data-show="${v}" ${v === show ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p>` + (list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
-    <p>${ty[c.type]} على ${pf[c.platform]}${D.me.role === 'manager' ? '، مع ' + who(c.staff) : ''}</p><p>${esc(c.note)}</p><p>وصل: ${new Date(c.sentAt || c.date).toLocaleString('ar-EG')}</p><p>${where(c)}</p>
-    <p>${tools('Contacts', c.id, c.status === 'done' ? { handle: 'الاسم', note: 'الملاحظة', reply: 'الرد' } : { handle: 'الاسم', note: 'الملاحظة' })}</p>
+    const list = D.contacts.filter(c => !onlyMine || isMine(c)).filter(c => !show || (c.status === 'done') === (show === 'done')).sort((a, b) => String(a.sentAt || a.date).localeCompare(b.sentAt || b.date));
+    return (D.me.role === 'manager' ? '' : `<p><button data-own="" ${onlyMine ? '' : 'aria-pressed="true"'}>كل الموظفين</button> <button data-own="1" ${onlyMine ? 'aria-pressed="true"' : ''}>بتوعي</button></p>`) + `<p>${[['new', 'لسه من غير رد'], ['done', 'اترد عليهم'], ['', 'الكل']].map(([v, n]) => `<button data-show="${v}" ${v === show ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p>` + (list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
+    <p>${ty[c.type]} على ${pf[c.platform]}، مع ${who(c.staff)}</p><p>${esc(c.note)}</p><p>وصل: ${new Date(c.sentAt || c.date).toLocaleString('ar-EG')}</p><p>${where(c)}</p>
+    <p>${!isMine(c) ? '' : tools('Contacts', c.id, c.status === 'done' ? { handle: 'الاسم', note: 'الملاحظة', reply: 'الرد' } : { handle: 'الاسم', note: 'الملاحظة' })}</p>
     ${D.me.role === 'manager' && c.status !== 'done' ? `<p>${btn(`data-alert="${c.id}" data-v="${c.urgent === '1' ? '' : '1'}"`, c.urgent === '1' ? 'إلغاء التنبيه' : 'ابعت تنبيه')}</p>` : ''}
-    ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>${btn(`data-reopen="${c.id}"`, 'إعادة فتح')}` : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حاجة هنا.</p>');
+    ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>${isMine(c) ? btn(`data-reopen="${c.id}"`, 'إعادة فتح') : ''}` : !isMine(c) && c.urgent !== '1' ? '<p>لسه من غير رد</p>' : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حاجة هنا.</p>');
   },
   leads(onlyDue) {
     const list = D.leads.filter(l => l.status === 'following' && (!onlyDue || l.due)).reverse();
@@ -231,8 +233,8 @@ const views = {
     return '<h2>مش مهتم</h2>' + D.leads.filter(l => l.status === 'lost').map(l => `<div class="item"><b>${esc(l.name)}</b><p>${esc(l.details)}</p>${history(l)}${btn(`data-lead="${l.id}" data-s="following"`, 'رجّعه للمتابعة')} ${tools('Leads', l.id, { name: 'الاسم' })}</div>`).join('');
   },
   mine() {
-    const k = count(D.contacts, D.leads);
-    return stats([[k.done, 'رديت'], [k.wait, 'لسه'], [k.rate + '%', 'نسبة ردك'], [k.subs, 'مشترك']]) + chart(D.contacts);
+    const k = count(D.contacts.filter(isMine), D.leads);
+    return stats([[k.done, 'رديت'], [k.wait, 'لسه'], [k.rate + '%', 'نسبة ردك'], [k.subs, 'مشترك']]) + chart(D.contacts.filter(isMine));
   },
   log() {
     const a = { alert: 'تنبيه', addContacts: 'أضاف', done: 'رد', reopen: 'أعاد فتح', addLead: 'أضاف مهتم', lead: 'متابعة أو تغيير حالة', edit: 'عدّل', remove: 'حذف', addStaff: 'حفظ موظف', staffSet: 'عدّل موظف', password: 'غيّر الباسورد', logout: 'خروج' };
@@ -252,7 +254,7 @@ const views = {
     (boss ? D.contacts.filter(c => c.urgent === '1' && c.status === 'done').slice(-20).reverse().map(c => `<div class="item ok"><b dir="auto">${esc(c.handle)}</b><p>رد عليه ${who(c.staff)}: ${esc(c.reply)}</p></div>`).join('') : '');
   },
   alerts() {
-    const wait = D.contacts.filter(c => c.status !== 'done').length;
+    const wait = D.contacts.filter(c => isMine(c) && c.status !== 'done').length;
     return (wait ? `<button class="item due go" data-go="tasks">عندك ${wait} لسه محتاجين رد. دوس هنا تشوفهم</button>` : '') + views.leads(true);
   }
 };
@@ -265,7 +267,7 @@ function render() {
   const tabs = boss ? { dash: 'التحليلات', urgent: 'تنبيه', add: 'إضافة أسامي', tasks: 'الردود', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', staff: 'الموظفين', log: 'النشاط', pass: 'الباسورد' }
     : { alerts: 'الإشعارات', urgent: 'تنبيه', tasks: 'الردود', add: 'إضافة أسامي', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', mine: 'أرقامي', pass: 'الباسورد' };
   if (!tabs[tab]) tab = Object.keys(tabs)[0];
-  const n = D.leads.filter(l => l.due).length + D.contacts.filter(c => c.status !== 'done').length;
+  const n = D.leads.filter(l => l.due).length + D.contacts.filter(c => isMine(c) && c.status !== 'done').length;
   $('#app').innerHTML = `<header><button class="menu" data-act="menu" aria-label="القائمة">☰</button><img src="logo.png" alt="خطى"><h1>ميديا خطى</h1><span>${esc(D.me.name)}</span>
   <button data-act="refresh">تحديث</button><button data-act="out">خروج</button></header><div class="layout"><nav>${Object.entries(tabs).map(([k, v]) =>
   `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${v}${k === 'urgent' && hot().length ? `<span class="dot"><b>${hot().length}</b></span>` : ''}${k === 'alerts' && n ? `<span class="dot"><b>${n}</b></span>` : ''}</button>`).join('')}</nav><main>${D.me.role !== 'manager' && tab !== 'urgent' && hot().length ? `<button class="item due go" data-go="urgent">⚠ تنبيه: ${hot().length} عميل محدش رد عليه. دوس وكلمه</button>` : ''}${tab === 'dash' || tab === 'add' ? '' : `<input type="search" class="search" value="${esc(term)}" placeholder="ابحث بالاسم أو التفاصيل" aria-label="بحث">`}${views[tab]()}</main></div>`;
@@ -289,7 +291,8 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.act === 'menu') $('nav').classList.toggle('open');
-  else if (d.go || d.show !== undefined) { if (d.go) { tab = d.go; show = 'new'; term = ''; } else show = d.show; render(); }
+  else if (d.own !== undefined) { onlyMine = !!d.own; render(); }
+  else if (d.go || d.show !== undefined) { if (d.go) { tab = d.go; show = 'new'; onlyMine = d.go === 'tasks'; term = ''; } else show = d.show; render(); }
   else if (d.plat !== undefined) { plat = d.plat; render(); }
   else if (d.tab) { tab = d.tab; term = ''; render(); }
   else if (d.act === 'out') logout();
