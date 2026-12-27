@@ -57,6 +57,8 @@ form{display:grid;gap:10px;background:var(--card);padding:16px;border-radius:14p
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:8px;text-align:right;border-bottom:1px solid #dcebf1}
 .range{margin-bottom:12px}
 @media(max-width:700px){.w3,.w6{grid-column:span 6}.w2{grid-column:span 3}.hero{justify-content:center}}
+button.go{display:block;width:100%;text-align:right;color:var(--ink);border:0;border-right:5px solid var(--brick);text-decoration:underline}
+button[aria-pressed]{background:var(--brick);border-color:var(--brick)}a{color:var(--teal);font-weight:600;margin-left:12px}
 </style>
 </head>
 <body>
@@ -123,6 +125,13 @@ function dates() {
     i.addEventListener('click', () => { try { i.showPicker(); } catch {} });
   });
 }
+let show = 'new';
+const link = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`;
+function where(c) {
+  const url = (String(c.note).match(/https?:\/\/\S+/) || [])[0], h = String(c.handle).trim().replace(/^@/, '');
+  const base = { instagram: 'https://www.instagram.com/', facebook: 'https://www.facebook.com/', tiktok: 'https://www.tiktok.com/@' }[c.platform];
+  return [url ? link(url, c.type === 'comment' ? 'افتح البوست' : 'افتح اللينك') : '', base && /^[\w.]+$/.test(h) ? link(base + h, 'افتح الحساب') : ''].join(' ');
+}
 const views = {
   dash() {
     const at = x => new Date(x.sentAt || x.date), shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return key(d); };
@@ -186,11 +195,11 @@ const views = {
     D.staff.map(s => `<div class="item">${esc(s.name)} (${esc(s.user)}) ${btn(`data-rename="${esc(s.user)}"`, 'تعديل الاسم')} ${btn(`data-toggle="${esc(s.user)}" data-v="${s.active === '0' ? '' : '0'}"`, s.active === '0' ? 'تشغيل' : 'إيقاف')}</div>`).join('');
   },
   tasks() {
-    const list = [...D.contacts].sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.date.localeCompare(a.date));
-    return list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
-    <p>${ty[c.type]} على ${pf[c.platform]}${D.me.role === 'manager' ? '، مع ' + who(c.staff) : ''}</p><p>${esc(c.note)}</p>
+    const list = D.contacts.filter(c => !show || (c.status === 'done') === (show === 'done')).sort((a, b) => String(a.sentAt || a.date).localeCompare(b.sentAt || b.date));
+    return `<p>${[['new', 'لسه من غير رد'], ['done', 'اترد عليهم'], ['', 'الكل']].map(([v, n]) => `<button data-show="${v}" ${v === show ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p>` + (list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
+    <p>${ty[c.type]} على ${pf[c.platform]}${D.me.role === 'manager' ? '، مع ' + who(c.staff) : ''}</p><p>${esc(c.note)}</p><p>وصل: ${new Date(c.sentAt || c.date).toLocaleString('ar-EG')}</p><p>${where(c)}</p>
     <p>${tools('Contacts', c.id, c.status === 'done' ? { handle: 'الاسم', note: 'الملاحظة', reply: 'الرد' } : { handle: 'الاسم', note: 'الملاحظة' })}</p>
-    ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>${btn(`data-reopen="${c.id}"`, 'إعادة فتح')}` : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حد مستني رد.</p>';
+    ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>${btn(`data-reopen="${c.id}"`, 'إعادة فتح')}` : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حاجة هنا.</p>');
   },
   leads(onlyDue) {
     const list = D.leads.filter(l => l.status === 'following' && (!onlyDue || l.due)).reverse();
@@ -226,7 +235,7 @@ const views = {
   },
   alerts() {
     const wait = D.contacts.filter(c => c.status !== 'done').length;
-    return (wait ? `<div class="item due">عندك ${wait} لسه محتاجين رد.</div>` : '') + views.leads(true);
+    return (wait ? `<button class="item due go" data-go="tasks">عندك ${wait} لسه محتاجين رد. دوس هنا تشوفهم</button>` : '') + views.leads(true);
   }
 };
 function filter() {
@@ -262,6 +271,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.act === 'menu') $('nav').classList.toggle('open');
+  else if (d.go || d.show !== undefined) { if (d.go) { tab = d.go; show = 'new'; term = ''; } else show = d.show; render(); }
   else if (d.tab) { tab = d.tab; term = ''; render(); }
   else if (d.act === 'out') logout();
   else if (d.act === 'refresh') run('get');
