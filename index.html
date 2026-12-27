@@ -142,6 +142,12 @@ const groups = [['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'],
 const grp = x => x.platform === 'facebook' || x.platform === 'instagram' ? x.platform : 'other';
 const split = (list, fn = a => a.length.toLocaleString('ar-EG')) => `<span class="split">${groups.filter(([g]) => !plat || g === plat).map(([g, n]) => `<em class="${g}">${n} ${fn(list.filter(x => grp(x) === g))}</em>`).join('')}</span>`;
 const rateOf = a => count(a, []).rate.toLocaleString('ar-EG') + '%';
+function phone(l) {
+  if (!l.phone) return '';
+  const n = String(l.phone).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d+]/g, '');
+  const wa = n.replace(/^\+|^00/, '').replace(/^0/, '20');
+  return `<p><bdi dir="ltr">${esc(l.phone)}</bdi> ${link('tel:' + n, 'اتصال')} ${link('https://wa.me/' + wa, 'واتساب')}</p>`;
+}
 const views = {
   dash() {
     const at = x => new Date(x.sentAt || x.date), shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return key(d); };
@@ -215,22 +221,23 @@ const views = {
   leads(onlyDue) {
     const list = D.leads.filter(l => l.status === 'following' && (!onlyDue || l.due)).reverse();
     return (onlyDue ? '<h2>متابعات النهارده</h2>' : `<form id="addLead"><h2>إضافة مهتم</h2><input name="name" placeholder="اسم المهتم" required>
+    <input name="phone" type="tel" inputmode="tel" placeholder="رقم الموبايل">
     <select name="platform">${opts(pf)}</select><textarea name="details" placeholder="التفاصيل"></textarea><label>المتابعة الجاية <input type="date" name="next"></label><button>إضافة المهتم</button></form>`) +
-    (list.map(l => `<div class="item ${l.due ? 'due' : ''}"><b>${esc(l.name)}</b>
+    (list.map(l => `<div class="item ${l.due ? 'due' : ''}"><b>${esc(l.name)}</b>${phone(l)}
     <p>${pf[l.platform]}، جاري المتابعة، آخر متابعة ${new Date(l.lastFollow).toLocaleDateString('ar-EG')}</p>
     <p>${esc(l.details)}</p>${history(l)}<textarea aria-label="متابعة جديدة" placeholder="حصل إيه في المتابعة؟" style="width:100%"></textarea>
     <label>المتابعة الجاية <input type="date" value="${esc(l.next)}"></label>
     <button data-lead="${l.id}" data-s="following">تابعت النهارده</button> <button data-lead="${l.id}" data-s="subscribed">اشترك</button> <button data-lead="${l.id}" data-s="lost">مش مهتم</button>
-    <p>${tools('Leads', l.id, { name: 'الاسم', details: 'التفاصيل' })}</p></div>`).join('') ||
+    <p>${tools('Leads', l.id, { name: 'الاسم', phone: 'الرقم', details: 'التفاصيل' })}</p></div>`).join('') ||
     `<p>${onlyDue ? 'مفيش متابعات متأخرة، تمام كده.' : 'لسه مفيش مهتمين.'}</p>`);
   },
   subs() {
-    return '<h2>الاشتراكات</h2>' + (D.leads.filter(l => l.status === 'subscribed').reverse().map(l => `<div class="item ok"><b>${esc(l.name)}</b>
+    return '<h2>الاشتراكات</h2>' + (D.leads.filter(l => l.status === 'subscribed').reverse().map(l => `<div class="item ok"><b>${esc(l.name)}</b>${phone(l)}
     <p>${pf[l.platform]}، مشترك من ${new Date(l.lastFollow).toLocaleDateString('ar-EG')}${D.me.role === 'manager' ? '، مع ' + who(l.staff) : ''}</p>
-    <p>${esc(l.details)}</p>${history(l)}${btn(`data-lead="${l.id}" data-s="following"`, 'رجّعه للمتابعة')} ${tools('Leads', l.id, { name: 'الاسم', details: 'التفاصيل' })}</div>`).join('') || '<p>لسه مفيش مشتركين.</p>');
+    <p>${esc(l.details)}</p>${history(l)}${btn(`data-lead="${l.id}" data-s="following"`, 'رجّعه للمتابعة')} ${tools('Leads', l.id, { name: 'الاسم', phone: 'الرقم', details: 'التفاصيل' })}</div>`).join('') || '<p>لسه مفيش مشتركين.</p>');
   },
   lost() {
-    return '<h2>مش مهتم</h2>' + D.leads.filter(l => l.status === 'lost').map(l => `<div class="item"><b>${esc(l.name)}</b><p>${esc(l.details)}</p>${history(l)}${btn(`data-lead="${l.id}" data-s="following"`, 'رجّعه للمتابعة')} ${tools('Leads', l.id, { name: 'الاسم' })}</div>`).join('');
+    return '<h2>مش مهتم</h2>' + D.leads.filter(l => l.status === 'lost').map(l => `<div class="item"><b>${esc(l.name)}</b>${phone(l)}<p>${esc(l.details)}</p>${history(l)}${btn(`data-lead="${l.id}" data-s="following"`, 'رجّعه للمتابعة')} ${tools('Leads', l.id, { name: 'الاسم', phone: 'الرقم' })}</div>`).join('');
   },
   mine() {
     const k = count(D.contacts.filter(isMine), D.leads);
@@ -322,9 +329,9 @@ document.addEventListener('input', e => { if (e.target.type === 'search') { term
 document.addEventListener('change', e => { if (e.target.id === 'from') { from = e.target.value; render(); } if (e.target.id === 'to') { to = e.target.value; render(); } });
 function csv() {
   const cell = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
-  const lines = [['النوع', 'التاريخ', 'الاسم', 'المنصة', 'الموظف', 'الحالة', 'الرد أو التفاصيل'],
+  const lines = [['النوع', 'التاريخ', 'الاسم', 'المنصة', 'الموظف', 'الحالة', 'الرد أو التفاصيل', 'الرقم'],
     ...D.contacts.filter(inRange).map(c => [ty[c.type], c.sentAt || c.date, c.handle, pf[c.platform], D.names[c.staff], c.status === 'done' ? 'تم الرد' : 'لسه', c.reply]),
-    ...D.leads.filter(inRange).map(l => ['مهتم', l.date, l.name, pf[l.platform], D.names[l.staff], { following: 'متابعة', subscribed: 'مشترك', lost: 'مش مهتم' }[l.status], l.details])];
+    ...D.leads.filter(inRange).map(l => ['مهتم', l.date, l.name, pf[l.platform], D.names[l.staff], { following: 'متابعة', subscribed: 'مشترك', lost: 'مش مهتم' }[l.status], l.details, l.phone])];
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
   a.download = 'media-khota.csv'; a.click();
