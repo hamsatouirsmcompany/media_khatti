@@ -59,6 +59,7 @@ form{display:grid;gap:10px;background:var(--card);padding:16px;border-radius:14p
 @media(max-width:700px){.w3,.w6{grid-column:span 6}.w2{grid-column:span 3}.hero{justify-content:center}}
 button.go{display:block;width:100%;text-align:right;color:var(--ink);border:0;border-right:5px solid var(--brick);text-decoration:underline}
 button[aria-pressed]{background:var(--brick);border-color:var(--brick)}a{color:var(--teal);font-weight:600;margin-left:12px}
+.split{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;justify-content:center}.split em{font-style:normal;font-size:12px;padding:1px 8px;border-radius:20px;color:#fff;background:#7a5c17}.split .facebook{background:#1d5fbf}.split .instagram{background:#a82c72}
 </style>
 </head>
 <body>
@@ -132,17 +133,23 @@ function where(c) {
   const base = { instagram: 'https://www.instagram.com/', facebook: 'https://www.facebook.com/', tiktok: 'https://www.tiktok.com/@' }[c.platform];
   return [url ? link(url, c.type === 'comment' ? 'افتح البوست' : 'افتح اللينك') : '', base && /^[\w.]+$/.test(h) ? link(base + h, 'افتح الحساب') : ''].join(' ');
 }
+let plat = '';
+const done_ = a => a.filter(x => x.status === 'done'), subs_ = a => a.filter(x => x.status === 'subscribed');
+const groups = [['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['other', 'أخرى']];
+const grp = x => x.platform === 'facebook' || x.platform === 'instagram' ? x.platform : 'other';
+const split = (list, fn = a => a.length.toLocaleString('ar-EG')) => `<span class="split">${groups.filter(([g]) => !plat || g === plat).map(([g, n]) => `<em class="${g}">${n} ${fn(list.filter(x => grp(x) === g))}</em>`).join('')}</span>`;
+const rateOf = a => count(a, []).rate.toLocaleString('ar-EG') + '%';
 const views = {
   dash() {
     const at = x => new Date(x.sentAt || x.date), shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return key(d); };
     const end = to || key(new Date()), start = from && from <= end ? from : shift(end, -29);
     const len = Math.round((new Date(end) - new Date(start)) / 864e5) + 1;
-    const pick = (list, a, b) => list.filter(x => key(at(x)) >= a && key(at(x)) <= b);
+    const pick = (list, a, b) => list.filter(x => key(at(x)) >= a && key(at(x)) <= b && (!plat || grp(x) === plat));
     const c = pick(D.contacts, start, end), l = pick(D.leads, start, end), t = count(c, l);
     const p = count(pick(D.contacts, shift(start, -len), shift(start, -1)), pick(D.leads, shift(start, -len), shift(start, -1)));
     const num = n => n.toLocaleString('ar-EG'), pct = (a, b) => b ? Math.round(a / b * 100) : 0;
     const card = (w, title, body) => `<section class="card w${w}"><h2>${title}</h2>${body}</section>`;
-    const kpi = (label, v, old, unit = '') => `<div class="card w2 kpi"><span>${label}</span><strong>${num(v)}${unit}</strong><small class="${v < old ? 'down' : 'up'}">${v === old ? 'زي الفترة اللي قبلها' : (v > old ? '▲ ' : '▼ ') + num(Math.abs(v - old)) + unit + ' عن الفترة اللي قبلها'}</small></div>`;
+    const kpi = (label, v, old, unit = '', parts = '') => `<div class="card w2 kpi"><span>${label}</span><strong>${num(v)}${unit}</strong><small class="${v < old ? 'down' : 'up'}">${v === old ? 'زي الفترة اللي قبلها' : (v > old ? '▲ ' : '▼ ') + num(Math.abs(v - old)) + unit + ' عن الفترة اللي قبلها'}</small>${parts}</div>`;
     const days = [...Array(Math.min(len, 92))].map((_, i) => shift(end, i + 1 - Math.min(len, 92)));
     const series = type => days.map(d => c.filter(x => x.type === type && key(at(x)) === d).length);
     const sc = series('comment'), sm = series('message'), max = Math.max(1, ...sc, ...sm);
@@ -160,7 +167,7 @@ const views = {
     const dayNames = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
     const heat = dayNames.map((_, d) => [...Array(6)].map((_, h) => c.filter(x => at(x).getDay() === d && Math.floor(at(x).getHours() / 4) === h).length));
     const hot = Math.max(1, ...heat.flat());
-    const team = D.staff.map(s => ({ name: s.name, k: count(c.filter(x => x.staff === s.user), l.filter(x => x.staff === s.user)) })).sort((a, b) => b.k.done - a.k.done);
+    const team = D.staff.map(s => ({ user: s.user, name: s.name, k: count(c.filter(x => x.staff === s.user), l.filter(x => x.staff === s.user)) })).sort((a, b) => b.k.done - a.k.done);
     const tips = [];
     if (t.wait) tips.push(`فيه ${num(t.wait)} لسه من غير رد، ابدأ بيهم.`);
     if (c.length) {
@@ -168,18 +175,18 @@ const views = {
     }
     if (speed[3][1]) tips.push(`${num(speed[3][1])} رد اتأخر أكتر من يوم.`);
     if (t.leads) tips.push(`من كل ${num(t.leads)} مهتم، اشترك ${num(t.subs)} (${num(pct(t.subs, t.leads))}%).`);
-    return `<div class="range">من <input type="date" id="from" value="${from}"> إلى <input type="date" id="to" value="${to}"> <button data-act="csv">تصدير CSV</button></div>
+    return `<div class="range">من <input type="date" id="from" value="${from}"> إلى <input type="date" id="to" value="${to}"> <button data-act="csv">تصدير CSV</button><p>${[['', 'كل المنصات'], ...groups].map(([g, n]) => `<button data-plat="${g}" ${g === plat ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p></div>
     <div class="board">
-    <section class="hero w6"><div class="gauge" style="--v:${t.rate}"><b>${num(t.rate)}%</b><span>نسبة الرد</span></div><div><h2>قراءة الأداء</h2>${tips.map(x => `<p>◆ ${x}</p>`).join('') || '<p>مفيش بيانات في الفترة دي.</p>'}</div></section>
-    ${kpi('كومنتات', t.com, p.com)}${kpi('رسايل خاص', t.msg, p.msg)}${kpi('ردود', t.done, p.done)}
-    ${kpi('مهتمين', t.leads, p.leads)}${kpi('مشتركين', t.subs, p.subs)}${kpi('تحويل لمشترك', pct(t.subs, t.leads), pct(p.subs, p.leads), '%')}
-    ${card(6, 'حركة التفاعل اليومية', `<p><span style="color:#0b4563">■ كومنت</span> <span style="color:#2f8fb3">■ خاص</span> أعلى قيمة: ${num(max)}</p><svg viewBox="0 0 600 200" preserveAspectRatio="none" class="line" role="img" aria-label="التفاعل اليومي">${line(sc, '#0b4563')}${line(sm, '#2f8fb3')}</svg><p class="key">${days[0]}<b>${end}</b></p>`)}
-    ${card(3, 'خطى العميل', [['وصلنا', c.length], ['رديّنا', t.done], ['مهتم', t.leads], ['اشترك', t.subs]].map(([n, v], i) => `<div class="step" style="width:${100 - i * 16}%;background:${colors[i]}">${n}<b>${num(v)}</b></div>`).join(''))}
+    <section class="hero w6"><div class="gauge" style="--v:${t.rate}"><b>${num(t.rate)}%</b><span>نسبة الرد</span></div>${split(c, rateOf)}<div><h2>قراءة الأداء</h2>${tips.map(x => `<p>◆ ${x}</p>`).join('') || '<p>مفيش بيانات في الفترة دي.</p>'}</div></section>
+    ${kpi('كومنتات', t.com, p.com, '', split(c.filter(x => x.type === 'comment')))}${kpi('رسايل خاص', t.msg, p.msg, '', split(c.filter(x => x.type === 'message')))}${kpi('ردود', t.done, p.done, '', split(done_(c)))}
+    ${kpi('مهتمين', t.leads, p.leads, '', split(l))}${kpi('مشتركين', t.subs, p.subs, '', split(subs_(l)))}${kpi('تحويل لمشترك', pct(t.subs, t.leads), pct(p.subs, p.leads), '%', split(l, a => num(pct(subs_(a).length, a.length)) + '%'))}
+    ${card(6, 'حركة التفاعل اليومية', `<p><span style="color:#0b4563">■ كومنت</span> <span style="color:#2f8fb3">■ خاص</span> أعلى قيمة: ${num(max)}</p>${split(c)}<svg viewBox="0 0 600 200" preserveAspectRatio="none" class="line" role="img" aria-label="التفاعل اليومي">${line(sc, '#0b4563')}${line(sm, '#2f8fb3')}</svg><p class="key">${days[0]}<b>${end}</b></p>`)}
+    ${card(3, 'خطى العميل', [['وصلنا', c], ['رديّنا', done_(c)], ['مهتم', l], ['اشترك', subs_(l)]].map(([n, v], i) => `<div class="step" style="width:${100 - i * 16}%;background:${colors[i]}">${n}<b>${num(v.length)}</b></div>${split(v)}`).join(''))}
     ${card(3, 'المنصات', donut(Object.entries(pf).map(([k, n]) => [n, c.filter(x => x.platform === k).length])))}
-    ${card(3, 'سرعة الرد', bars(speed) + `<p>متوسط وقت الرد: ${t.avg} ساعة</p>`)}
-    ${card(3, 'حالة المهتمين', donut([['جاري المتابعة', 'following'], ['مشترك', 'subscribed'], ['مش مهتم', 'lost']].map(([n, s]) => [n, l.filter(x => x.status === s).length])))}
-    ${card(6, 'أوقات الذروة', `<div class="heat"><span></span>${['12ص', '4ص', '8ص', '12م', '4م', '8م'].map(h => `<small>${h}</small>`).join('')}${heat.map((r, d) => `<small>${dayNames[d]}</small>${r.map(v => `<i style="background:rgba(47,143,179,${.08 + v / hot * .92})" title="${v}">${v || ''}</i>`).join('')}`).join('')}</div>`)}
-    ${card(6, 'ترتيب الفريق', `<div class="scroll"><table><tr><th>الموظف</th><th>وصله</th><th>رد</th><th>نسبة الرد</th><th>متوسط (ساعة)</th><th>مهتم</th><th>مشترك</th></tr>${team.map(({ name, k }, i) => `<tr><td>${i + 1}. ${esc(name)}</td><td>${num(k.done + k.wait)}</td><td>${num(k.done)}</td><td><div class="path"><i style="width:${k.rate}%"></i></div>${num(k.rate)}%</td><td>${k.avg}</td><td>${num(k.leads)}</td><td>${num(k.subs)}</td></tr>`).join('')}</table></div>`)}
+    ${card(3, 'سرعة الرد', bars(speed) + split(c, a => count(a, []).avg + ' ساعة') + `<p>متوسط وقت الرد: ${t.avg} ساعة</p>`)}
+    ${card(3, 'حالة المهتمين', donut([['جاري المتابعة', 'following'], ['مشترك', 'subscribed'], ['مش مهتم', 'lost']].map(([n, s]) => [n, l.filter(x => x.status === s).length])) + [['جاري المتابعة', 'following'], ['مشترك', 'subscribed'], ['مش مهتم', 'lost']].map(([n, s]) => `<p>${n}: ${split(l.filter(x => x.status === s))}</p>`).join(''))}
+    ${card(6, 'أوقات الذروة' + (plat ? ' على ' + groups.find(g => g[0] === plat)[1] : ' لكل المنصات'), `${split(c)}<div class="heat"><span></span>${['12ص', '4ص', '8ص', '12م', '4م', '8م'].map(h => `<small>${h}</small>`).join('')}${heat.map((r, d) => `<small>${dayNames[d]}</small>${r.map(v => `<i style="background:rgba(47,143,179,${.08 + v / hot * .92})" title="${v}">${v || ''}</i>`).join('')}`).join('')}</div>`)}
+    ${card(6, 'ترتيب الفريق', `<div class="scroll"><table><tr><th>الموظف</th><th>وصله</th><th>رد</th><th>نسبة الرد</th><th>متوسط (ساعة)</th><th>مهتم</th><th>مشترك</th></tr>${team.map(({ user, name, k }, i) => `<tr><td>${i + 1}. ${esc(name)}</td><td>${num(k.done + k.wait)}${split(c.filter(x => x.staff === user))}</td><td>${num(k.done)}${split(done_(c.filter(x => x.staff === user)))}</td><td><div class="path"><i style="width:${k.rate}%"></i></div>${num(k.rate)}%${split(c.filter(x => x.staff === user), rateOf)}</td><td>${k.avg}${split(c.filter(x => x.staff === user), a => count(a, []).avg)}</td><td>${num(k.leads)}${split(l.filter(x => x.staff === user))}</td><td>${num(k.subs)}${split(subs_(l.filter(x => x.staff === user)))}</td></tr>`).join('')}</table></div>`)}
     </div>`;
   },
   add() {
@@ -272,6 +279,7 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.act === 'menu') $('nav').classList.toggle('open');
   else if (d.go || d.show !== undefined) { if (d.go) { tab = d.go; show = 'new'; term = ''; } else show = d.show; render(); }
+  else if (d.plat !== undefined) { plat = d.plat; render(); }
   else if (d.tab) { tab = d.tab; term = ''; render(); }
   else if (d.act === 'out') logout();
   else if (d.act === 'refresh') run('get');
