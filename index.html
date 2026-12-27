@@ -98,7 +98,8 @@ const key = d => new Date(d).toLocaleDateString('en-CA');
 let to = key(new Date());
 from = key(Date.now() - 29 * 864e5);
 const inRange = x => { const d = key(x.sentAt || x.date); return (!from || d >= from) && (!to || d <= to); };
-const who = u => esc(D.names[u] || u);
+const who = u => esc(D.names[u] || u || 'كل الموظفين');
+const hot = () => D.contacts.filter(c => c.urgent === '1' && c.status !== 'done');
 const btn = (attr, label) => `<button ${attr}>${label}</button>`;
 const tools = (sh, id, fields) => Object.entries(fields).map(([f, l]) => btn(`data-edit="${f}" data-sheet="${sh}" data-id="${id}"`, 'تعديل ' + l)).join(' ') +
   (D.me.role === 'manager' ? ' ' + btn(`data-remove="${id}" data-sheet="${sh}"`, 'حذف') : '');
@@ -199,13 +200,14 @@ const views = {
   staff() {
     return `<form id="addStaff"><h2>إضافة موظف أو تغيير الباسورد</h2><input name="name" placeholder="الاسم" required>
     <input name="user" placeholder="اسم المستخدم" required><input name="pass" type="password" minlength="8" placeholder="باسورد (8 حروف على الأقل)" required><button>حفظ الموظف</button></form>` +
-    D.staff.map(s => `<div class="item">${esc(s.name)} (${esc(s.user)}) ${btn(`data-rename="${esc(s.user)}"`, 'تعديل الاسم')} ${btn(`data-toggle="${esc(s.user)}" data-v="${s.active === '0' ? '' : '0'}"`, s.active === '0' ? 'تشغيل' : 'إيقاف')}</div>`).join('');
+    D.staff.map(s => `<div class="item">${esc(s.name)} (${esc(s.user)}) ${btn(`data-newpass="${esc(s.user)}"`, 'باسورد جديد')} ${btn(`data-rename="${esc(s.user)}"`, 'تعديل الاسم')} ${btn(`data-toggle="${esc(s.user)}" data-v="${s.active === '0' ? '' : '0'}"`, s.active === '0' ? 'تشغيل' : 'إيقاف')}</div>`).join('');
   },
   tasks() {
     const list = D.contacts.filter(c => !show || (c.status === 'done') === (show === 'done')).sort((a, b) => String(a.sentAt || a.date).localeCompare(b.sentAt || b.date));
     return `<p>${[['new', 'لسه من غير رد'], ['done', 'اترد عليهم'], ['', 'الكل']].map(([v, n]) => `<button data-show="${v}" ${v === show ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p>` + (list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
     <p>${ty[c.type]} على ${pf[c.platform]}${D.me.role === 'manager' ? '، مع ' + who(c.staff) : ''}</p><p>${esc(c.note)}</p><p>وصل: ${new Date(c.sentAt || c.date).toLocaleString('ar-EG')}</p><p>${where(c)}</p>
     <p>${tools('Contacts', c.id, c.status === 'done' ? { handle: 'الاسم', note: 'الملاحظة', reply: 'الرد' } : { handle: 'الاسم', note: 'الملاحظة' })}</p>
+    ${D.me.role === 'manager' && c.status !== 'done' ? `<p>${btn(`data-alert="${c.id}" data-v="${c.urgent === '1' ? '' : '1'}"`, c.urgent === '1' ? 'إلغاء التنبيه' : 'ابعت تنبيه')}</p>` : ''}
     ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>${btn(`data-reopen="${c.id}"`, 'إعادة فتح')}` : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حاجة هنا.</p>');
   },
   leads(onlyDue) {
@@ -233,12 +235,21 @@ const views = {
     return stats([[k.done, 'رديت'], [k.wait, 'لسه'], [k.rate + '%', 'نسبة ردك'], [k.subs, 'مشترك']]) + chart(D.contacts);
   },
   log() {
-    const a = { addContacts: 'أضاف', done: 'رد', reopen: 'أعاد فتح', addLead: 'أضاف مهتم', lead: 'متابعة أو تغيير حالة', edit: 'عدّل', remove: 'حذف', addStaff: 'حفظ موظف', staffSet: 'عدّل موظف', password: 'غيّر الباسورد', logout: 'خروج' };
+    const a = { alert: 'تنبيه', addContacts: 'أضاف', done: 'رد', reopen: 'أعاد فتح', addLead: 'أضاف مهتم', lead: 'متابعة أو تغيير حالة', edit: 'عدّل', remove: 'حذف', addStaff: 'حفظ موظف', staffSet: 'عدّل موظف', password: 'غيّر الباسورد', logout: 'خروج' };
     const all = [...D.contacts, ...D.leads];
     return D.log.map(x => `<div class="item">${who(x.by)}: ${a[x.action] || esc(x.action)} ${esc((all.find(r => r.id === x.target) || {}).handle || (all.find(r => r.id === x.target) || {}).name || x.target)}<p>${new Date(x.at).toLocaleString('ar-EG')}</p></div>`).join('');
   },
   pass() {
     return `<form id="password"><h2>تغيير الباسورد</h2><input type="password" name="old" placeholder="الباسورد الحالي" required><input type="password" name="pass" minlength="8" placeholder="الباسورد الجديد (8 على الأقل)" required><button>تغيير الباسورد</button></form>`;
+  },
+  urgent() {
+    const boss = D.me.role === 'manager';
+    const form = boss ? `<form id="addContacts"><h2>ابعت تنبيه لكل الموظفين</h2><input name="handles" placeholder="اسم العميل أو اليوزر" required>
+    <select name="platform">${opts(pf)}</select><select name="type">${opts(ty)}</select><textarea name="note" placeholder="بعت إيه؟ ولينك البوست لو موجود"></textarea>
+    <input type="hidden" name="urgent" value="1"><button>ابعت التنبيه</button></form>` : '';
+    return form + (hot().map(c => `<div class="item due"><b dir="auto">${esc(c.handle)}</b><p>${ty[c.type]} على ${pf[c.platform]}، محدش رد عليه</p><p>${esc(c.note)}</p><p>${where(c)}</p>
+    <input placeholder="رديت بإيه؟" aria-label="الرد"> <button data-done="${c.id}">كلمته، تمام</button> ${boss ? btn(`data-alert="${c.id}" data-v=""`, 'إلغاء التنبيه') : ''}</div>`).join('') || '<p>مفيش تنبيهات دلوقتي.</p>') +
+    (boss ? D.contacts.filter(c => c.urgent === '1' && c.status === 'done').slice(-20).reverse().map(c => `<div class="item ok"><b dir="auto">${esc(c.handle)}</b><p>رد عليه ${who(c.staff)}: ${esc(c.reply)}</p></div>`).join('') : '');
   },
   alerts() {
     const wait = D.contacts.filter(c => c.status !== 'done').length;
@@ -251,13 +262,13 @@ function filter() {
 }
 function render() {
   const boss = D.me.role === 'manager';
-  const tabs = boss ? { dash: 'التحليلات', add: 'إضافة أسامي', tasks: 'الردود', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', staff: 'الموظفين', log: 'النشاط', pass: 'الباسورد' }
-    : { alerts: 'الإشعارات', tasks: 'الردود', add: 'إضافة أسامي', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', mine: 'أرقامي', pass: 'الباسورد' };
+  const tabs = boss ? { dash: 'التحليلات', urgent: 'تنبيه', add: 'إضافة أسامي', tasks: 'الردود', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', staff: 'الموظفين', log: 'النشاط', pass: 'الباسورد' }
+    : { alerts: 'الإشعارات', urgent: 'تنبيه', tasks: 'الردود', add: 'إضافة أسامي', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', mine: 'أرقامي', pass: 'الباسورد' };
   if (!tabs[tab]) tab = Object.keys(tabs)[0];
   const n = D.leads.filter(l => l.due).length + D.contacts.filter(c => c.status !== 'done').length;
   $('#app').innerHTML = `<header><button class="menu" data-act="menu" aria-label="القائمة">☰</button><img src="logo.png" alt="خطى"><h1>ميديا خطى</h1><span>${esc(D.me.name)}</span>
   <button data-act="refresh">تحديث</button><button data-act="out">خروج</button></header><div class="layout"><nav>${Object.entries(tabs).map(([k, v]) =>
-  `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${v}${k === 'alerts' && n ? `<span class="dot"><b>${n}</b></span>` : ''}</button>`).join('')}</nav><main>${tab === 'dash' || tab === 'add' ? '' : `<input type="search" class="search" value="${esc(term)}" placeholder="ابحث بالاسم أو التفاصيل" aria-label="بحث">`}${views[tab]()}</main></div>`;
+  `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${v}${k === 'urgent' && hot().length ? `<span class="dot"><b>${hot().length}</b></span>` : ''}${k === 'alerts' && n ? `<span class="dot"><b>${n}</b></span>` : ''}</button>`).join('')}</nav><main>${D.me.role !== 'manager' && tab !== 'urgent' && hot().length ? `<button class="item due go" data-go="urgent">⚠ تنبيه: ${hot().length} عميل محدش رد عليه. دوس وكلمه</button>` : ''}${tab === 'dash' || tab === 'add' ? '' : `<input type="search" class="search" value="${esc(term)}" placeholder="ابحث بالاسم أو التفاصيل" aria-label="بحث">`}${views[tab]()}</main></div>`;
   filter();
   dates();
 }
@@ -284,12 +295,19 @@ document.addEventListener('click', async e => {
   else if (d.act === 'out') logout();
   else if (d.act === 'refresh') run('get');
   else if (d.act === 'csv') csv();
+  else if (d.alert) run('alert', { id: d.alert, on: d.v }, d.v ? 'التنبيه اتبعت' : 'التنبيه اتلغى');
   else if (d.reopen) run('reopen', { id: d.reopen }, 'اتفتح تاني');
   else if (d.remove) { if (confirm('متأكد من الحذف؟ مش هينفع ترجعه.')) run('remove', { sheet: d.sheet, id: d.remove }, 'اتحذف'); }
   else if (d.edit) {
     const old = (d.sheet === 'Leads' ? D.leads : D.contacts).find(x => x.id === d.id)[d.edit];
     const value = prompt(b.textContent, old);
     if (value && value !== old) run('edit', { sheet: d.sheet, id: d.id, field: d.edit, value }, 'اتعدل');
+  }
+  else if (d.newpass) {
+    if (!confirm('هيتعمل باسورد جديد والقديم هيتلغي. متأكد؟')) return;
+    const pass = [...crypto.getRandomValues(new Uint8Array(10))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+    await run('addStaff', { user: d.newpass, name: D.names[d.newpass], pass });
+    prompt('الباسورد الجديد، انسخه وابعته للموظف (مش هيظهر تاني)', pass);
   }
   else if (d.rename) { const name = prompt('الاسم الجديد'); if (name) run('staffSet', { user: d.rename, name }, 'اتعدل'); }
   else if (d.toggle) { if (confirm('متأكد؟')) run('staffSet', { user: d.toggle, active: d.v }, 'اتحفظ'); }
@@ -308,6 +326,12 @@ function csv() {
   a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
   a.download = 'media-khota.csv'; a.click();
 }
+setInterval(async () => {
+  if (!D || D.me.role === 'manager' || document.hidden || [...document.querySelectorAll('main input,main textarea')].some(i => i.value && i.value !== i.defaultValue)) return;
+  const before = hot().map(c => c.id);
+  await run('get').catch(() => {});
+  if (D && hot().some(c => !before.includes(c.id))) toast('⚠ تنبيه جديد');
+}, 60000);
 token ? run('get').catch(loginView) : loginView();
 </script>
 </body>
