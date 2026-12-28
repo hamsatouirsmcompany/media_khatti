@@ -65,6 +65,13 @@ main:has(#login){max-width:none;min-height:100vh;display:grid;place-content:cent
 #login{width:min(380px,92vw);max-width:none;margin:0;padding:28px;border-top:5px solid var(--gold)}#login img{width:280px;max-width:100%}#login h2{font-size:2rem}#login button{background:var(--gold);border-color:var(--gold);color:#08324a;font-weight:800}
 @media(max-width:600px){.scroll table,.scroll tbody,.scroll tr,.scroll td{display:block;white-space:normal}.scroll tr:first-child{display:none}.scroll tr{border:1px solid #dcebf1;border-radius:12px;padding:8px;margin-bottom:10px}
 .scroll td::before{font-weight:800;display:block}.scroll td:nth-child(2)::before{content:'وصله'}.scroll td:nth-child(3)::before{content:'رد'}.scroll td:nth-child(4)::before{content:'نسبة الرد'}.scroll td:nth-child(5)::before{content:'متوسط الرد (ساعة)'}.scroll td:nth-child(6)::before{content:'مهتم'}.scroll td:nth-child(7)::before{content:'مشترك'}}
+.split{display:none}.kpi .split,.hero .split{display:flex}
+.hint{margin:0 0 10px;color:#4f6b78;font-size:14px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}.tiles div{background:var(--navy);color:#fff;border-radius:12px;text-align:center;padding:8px 4px;font-size:13px}.tiles b{display:block;font-size:2rem;line-height:1.3}
+.tiles .following{background:#1f6f8f}.tiles .subscribed{background:#17724f}.tiles .lost{background:var(--brick)}
+.person{border:2px solid #dcebf1;border-radius:14px;padding:12px;margin-top:16px}.person h3{margin:0;color:var(--navy);font-size:1.3rem}
+.matrix{overflow-x:auto}.matrix th{background:#e6f2f7;font-size:13px}.matrix td,.matrix th{text-align:center;padding:8px 6px}.matrix tr:nth-child(odd) td{background:#f3f9fb}
+summary{cursor:pointer;font-weight:700;margin:8px 0}.tag{padding:2px 8px;border-radius:12px;color:#fff;background:#1f6f8f}.tag.subscribed{background:#17724f}.tag.lost{background:var(--brick)}
 </style>
 </head>
 <body>
@@ -110,7 +117,7 @@ const hot = () => D.contacts.filter(c => c.urgent === '1' && c.status !== 'done'
 const btn = (attr, label) => `<button ${attr}>${label}</button>`;
 const tools = (sh, id, fields) => '<details class="more"><summary aria-label="خيارات">⋯</summary>' + Object.entries(fields).map(([f, l]) => btn(`data-edit="${f}" data-sheet="${sh}" data-id="${id}"`, 'تعديل ' + l)).join(' ') +
   (D.me.role === 'manager' ? ' ' + btn(`data-remove="${id}" data-sheet="${sh}"`, 'حذف') : '') + '</details>';
-const history = l => JSON.parse(l.log || '[]').reverse().map(x => `<p>${new Date(x.at).toLocaleDateString('ar-EG')} (${esc(x.by)}): ${esc(x.text)}</p>`).join('');
+const history = l => JSON.parse(l.log || '[]').reverse().map(x => `<p>${new Date(x.at).toLocaleDateString('ar-EG-u-nu-latn')} (${esc(x.by)}): ${esc(x.text)}</p>`).join('');
 function count(c, l) {
   const done = c.filter(x => x.status === 'done');
   const hrs = done.reduce((s, x) => s + Math.max(0, new Date(x.doneAt) - new Date(x.sentAt || x.date)) / 36e5, 0);
@@ -122,13 +129,13 @@ function chart(list) {
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
   const n = days.map(d => list.filter(c => c.status === 'done' && new Date(c.doneAt).toDateString() === d.toDateString()).length);
   const max = Math.max(1, ...n);
-  return `<div class="item"><h2>الردود في آخر 7 أيام</h2><div class="chart">${days.map((d, i) => `<div><span>${n[i].toLocaleString('ar-EG')}</span><i style="height:${n[i] / max * 100}px"></i><small>${d.toLocaleDateString('ar-EG', { weekday: 'short' })}</small></div>`).join('')}</div></div>`;
+  return `<div class="item"><h2>الردود في آخر 7 أيام</h2><div class="chart">${days.map((d, i) => `<div><span>${n[i].toLocaleString('ar-EG-u-nu-latn')}</span><i style="height:${n[i] / max * 100}px"></i><small>${d.toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'short' })}</small></div>`).join('')}</div></div>`;
 }
 function dates() {
   document.querySelectorAll('input[type=date],input[type=datetime-local]').forEach(i => {
     const box = document.createElement('span'), text = document.createElement('b');
     box.className = 'dt';
-    const show = () => text.textContent = i.value ? new Date(i.type === 'date' ? i.value + 'T12:00' : i.value)[i.type === 'date' ? 'toLocaleDateString' : 'toLocaleString']('ar-EG') : 'اختار التاريخ 📅';
+    const show = () => text.textContent = i.value ? new Date(i.type === 'date' ? i.value + 'T12:00' : i.value)[i.type === 'date' ? 'toLocaleDateString' : 'toLocaleString']('ar-EG-u-nu-latn') : 'اختار التاريخ 📅';
     i.before(box); box.append(text, i); show();
     i.addEventListener('input', show);
     i.addEventListener('click', () => { try { i.showPicker(); } catch {} });
@@ -145,26 +152,36 @@ let plat = '';
 const done_ = a => a.filter(x => x.status === 'done'), subs_ = a => a.filter(x => x.status === 'subscribed');
 const groups = [['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['other', 'أخرى']];
 const grp = x => x.platform === 'facebook' || x.platform === 'instagram' ? x.platform : 'other';
-const split = (list, fn = a => a.length.toLocaleString('ar-EG')) => `<span class="split">${groups.filter(([g]) => !plat || g === plat).map(([g, n]) => `<em class="${g}">${n} ${fn(list.filter(x => grp(x) === g))}</em>`).join('')}</span>`;
-const rateOf = a => count(a, []).rate.toLocaleString('ar-EG') + '%';
+const split = (list, fn = a => a.length.toLocaleString('ar-EG-u-nu-latn')) => `<span class="split">${groups.filter(([g]) => !plat || g === plat).map(([g, n]) => `<em class="${g}">${n} ${fn(list.filter(x => grp(x) === g))}</em>`).join('')}</span>`;
+const rateOf = a => count(a, []).rate.toLocaleString('ar-EG-u-nu-latn') + '%';
 function phone(l) {
   if (!l.phone) return '';
   const n = String(l.phone).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d+]/g, '');
   const wa = n.replace(/^\+|^00/, '').replace(/^0/, '20');
   return `<p><bdi dir="ltr">${esc(l.phone)}</bdi> ${link('tel:' + n, 'اتصال')} ${link('https://wa.me/' + wa, 'واتساب')}</p>`;
 }
+const stages = [['following', 'جاري المتابعة'], ['subscribed', 'اشترك'], ['lost', 'مش مهتم']];
+const table = (head, body) => `<div class="matrix"><table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${body.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
+const tiles = a => `<div class="tiles"><div><b>${a.length}</b>كل المهتمين</div>${stages.map(([k, n]) => `<div class="${k}"><b>${a.filter(l => l.status === k).length}</b>${n}</div>`).join('')}</div>`;
 function leadReport(list) {
-  const num = n => n.toLocaleString('ar-EG'), state = { following: 'جاري المتابعة', subscribed: 'اشترك', lost: 'مش مهتم' };
   const chans = [['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['whatsapp', 'واتساب'], ['other', 'أخرى']];
   const chan = l => ['facebook', 'instagram', 'whatsapp'].includes(l.platform) ? l.platform : 'other';
-  const sum = a => Object.entries(state).map(([k, n]) => `${n}: ${num(a.filter(l => l.status === k).length)}`).join('، ');
-  return `<section class="card w6"><h2>المهتمين لكل موظف</h2>${[...new Set(list.map(l => l.staff))].map(u => {
+  const row = (label, a) => [label, ...stages.map(([k]) => a.filter(l => l.status === k).length), `<b>${a.length}</b>`];
+  return `<section class="card w6"><h2>المهتمين لكل موظف</h2><p class="hint">كل موظف معاه كام مهتم، جم منين، ووصلوا لإيه.</p>${tiles(list)}${[...new Set(list.map(l => l.staff))].map(u => {
     const mine = list.filter(l => l.staff === u);
-    return `<div class="item"><b>${who(u)}: ${num(mine.length)} مهتم</b><p>${sum(mine)}</p>
-    ${chans.map(([k, n]) => { const a = mine.filter(l => chan(l) === k); return `<p>${n}: <b>${num(a.length)}</b>${a.length ? ' (' + sum(a) + ')' : ''}</p>`; }).join('')}
-    <details><summary>الأسامي ووصل لإيه</summary>${mine.map(l => { const last = JSON.parse(l.log || '[]').pop(); return `<p><b>${esc(l.name)}</b> (${pf[l.platform] || 'أخرى'}): ${state[l.status]}${last ? '، آخر متابعة: ' + esc(last.text) : ''}</p>`; }).join('')}</details></div>`;
+    return `<div class="person"><h3>${who(u)}</h3>${tiles(mine)}
+    ${table(['المنصة', ...stages.map(x => x[1]), 'الإجمالي'], chans.map(([k, n]) => row(n, mine.filter(l => chan(l) === k))))}
+    <details><summary>الأسامي ووصل لإيه (${mine.length})</summary>${table(['الاسم', 'المنصة', 'وصل لإيه', 'آخر متابعة'], mine.map(l => [esc(l.name), pf[l.platform] || 'أخرى', `<span class="tag ${l.status}">${(stages.find(x => x[0] === l.status) || ['', ''])[1]}</span>`, esc((JSON.parse(l.log || '[]').pop() || {}).text || '-')]))}</details></div>`;
   }).join('') || '<p>مفيش مهتمين في الفترة دي.</p>'}</section>`;
 }
+function compare(c, l) {
+  const cols = [...groups.filter(([g]) => !plat || g === plat), ['', 'الإجمالي']];
+  const line = (label, list, fn = a => a.length) => [label, ...cols.map(([g]) => `<b>${fn(g ? list.filter(x => grp(x) === g) : list)}</b>`)];
+  return `<section class="card w6"><h2>مقارنة المنصات</h2><p class="hint">كل رقم مهم، لكل منصة لوحدها.</p>${table(['', ...cols.map(x => x[1])], [
+    line('كومنتات', c.filter(x => x.type === 'comment')), line('رسايل خاص', c.filter(x => x.type === 'message')), line('اترد عليهم', done_(c)),
+    line('نسبة الرد', c, rateOf), line('متوسط وقت الرد (ساعة)', c, a => count(a, []).avg), line('مهتمين', l), line('مشتركين', subs_(l))])}</section>`;
+}
+const hints = { 'حركة التفاعل اليومية': 'كام كومنت ورسالة وصلوا كل يوم.', 'خطى العميل': 'من أول ما كلمنا لحد ما اشترك.', 'المنصات': 'الناس جاية منين.', 'سرعة الرد': 'الردود خدت وقت قد إيه.', 'حالة المهتمين': 'المهتمين وصلوا لإيه.', 'ترتيب الفريق': 'الأكتر ردًا في الأول.' };
 const views = {
   dash() {
     const at = x => new Date(x.sentAt || x.date), shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return key(d); };
@@ -173,8 +190,8 @@ const views = {
     const pick = (list, a, b) => list.filter(x => key(at(x)) >= a && key(at(x)) <= b && (!plat || grp(x) === plat));
     const c = pick(D.contacts, start, end), l = pick(D.leads, start, end), t = count(c, l);
     const p = count(pick(D.contacts, shift(start, -len), shift(start, -1)), pick(D.leads, shift(start, -len), shift(start, -1)));
-    const num = n => n.toLocaleString('ar-EG'), pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-    const card = (w, title, body) => `<section class="card w${w}"><h2>${title}</h2>${body}</section>`;
+    const num = n => n.toLocaleString('ar-EG-u-nu-latn'), pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+    const card = (w, title, body) => `<section class="card w${w}"><h2>${title}</h2><p class="hint">${hints[title] || (title.startsWith('أوقات') ? 'كل ما المربع أغمق، الرسايل أكتر في الوقت ده.' : '')}</p>${body}</section>`;
     const kpi = (label, v, old, unit = '', parts = '') => `<div class="card w2 kpi"><span>${label}</span><strong>${num(v)}${unit}</strong><small class="${v < old ? 'down' : 'up'}">${v === old ? 'زي الفترة اللي قبلها' : (v > old ? '▲ ' : '▼ ') + num(Math.abs(v - old)) + unit + ' عن الفترة اللي قبلها'}</small>${parts}</div>`;
     const days = [...Array(Math.min(len, 92))].map((_, i) => shift(end, i + 1 - Math.min(len, 92)));
     const series = type => days.map(d => c.filter(x => x.type === type && key(at(x)) === d).length);
@@ -212,6 +229,7 @@ const views = {
     ${card(3, 'سرعة الرد', bars(speed) + split(c, a => count(a, []).avg + ' ساعة') + `<p>متوسط وقت الرد: ${t.avg} ساعة</p>`)}
     ${card(3, 'حالة المهتمين', donut([['جاري المتابعة', 'following'], ['مشترك', 'subscribed'], ['مش مهتم', 'lost']].map(([n, s]) => [n, l.filter(x => x.status === s).length])) + [['جاري المتابعة', 'following'], ['مشترك', 'subscribed'], ['مش مهتم', 'lost']].map(([n, s]) => `<p>${n}: ${split(l.filter(x => x.status === s))}</p>`).join(''))}
     ${card(6, 'أوقات الذروة' + (plat ? ' على ' + groups.find(g => g[0] === plat)[1] : ' لكل المنصات'), `${split(c)}<div class="heat"><span></span>${['12ص', '4ص', '8ص', '12م', '4م', '8م'].map(h => `<small>${h}</small>`).join('')}${heat.map((r, d) => `<small>${dayNames[d]}</small>${r.map(v => `<i style="background:rgba(47,143,179,${.08 + v / hot * .92})" title="${v}">${v || ''}</i>`).join('')}`).join('')}</div>`)}
+    ${compare(c, l)}
     ${leadReport(l)}
     ${card(6, 'ترتيب الفريق', `<div class="scroll"><table><tr><th>الموظف</th><th>وصله</th><th>رد</th><th>نسبة الرد</th><th>متوسط (ساعة)</th><th>مهتم</th><th>مشترك</th></tr>${team.map(({ user, name, k }, i) => `<tr><td>${i + 1}. ${esc(name)}</td><td>${num(k.done + k.wait)}${split(c.filter(x => x.staff === user))}</td><td>${num(k.done)}${split(done_(c.filter(x => x.staff === user)))}</td><td><div class="path"><i style="width:${k.rate}%"></i></div>${num(k.rate)}%${split(c.filter(x => x.staff === user), rateOf)}</td><td>${k.avg}${split(c.filter(x => x.staff === user), a => count(a, []).avg)}</td><td>${num(k.leads)}${split(l.filter(x => x.staff === user))}</td><td>${num(k.subs)}${split(subs_(l.filter(x => x.staff === user)))}</td></tr>`).join('')}</table></div>`)}
     </div>`;
@@ -232,7 +250,7 @@ const views = {
   tasks() {
     const list = D.contacts.filter(c => !onlyMine || isMine(c)).filter(c => !show || (c.status === 'done') === (show === 'done')).sort((a, b) => String(a.sentAt || a.date).localeCompare(b.sentAt || b.date));
     return (D.me.role === 'manager' ? '' : `<p><button data-own="" ${onlyMine ? '' : 'aria-pressed="true"'}>كل الموظفين</button> <button data-own="1" ${onlyMine ? 'aria-pressed="true"' : ''}>بتوعي</button></p>`) + `<p>${[['new', 'لسه من غير رد'], ['done', 'اترد عليهم'], ['', 'الكل']].map(([v, n]) => `<button data-show="${v}" ${v === show ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p>` + (list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
-    <p>${ty[c.type]} على ${pf[c.platform]}، مع ${who(c.staff)}</p><p>${esc(c.note)}</p><p>وصل: ${new Date(c.sentAt || c.date).toLocaleString('ar-EG')}</p><p>${where(c)}</p>
+    <p>${ty[c.type]} على ${pf[c.platform]}، مع ${who(c.staff)}</p><p>${esc(c.note)}</p><p>وصل: ${new Date(c.sentAt || c.date).toLocaleString('ar-EG-u-nu-latn')}</p><p>${where(c)}</p>
     <p>${!isMine(c) ? '' : tools('Contacts', c.id, c.status === 'done' ? { handle: 'الاسم', note: 'الملاحظة', reply: 'الرد' } : { handle: 'الاسم', note: 'الملاحظة' })}</p>
     ${D.me.role === 'manager' && c.status !== 'done' ? `<p>${btn(`data-alert="${c.id}" data-v="${c.urgent === '1' ? '' : '1'}"`, c.urgent === '1' ? 'إلغاء التنبيه' : 'ابعت تنبيه')}</p>` : ''}
     ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>${isMine(c) ? btn(`data-reopen="${c.id}"`, 'إعادة فتح') : ''}` : !isMine(c) && c.urgent !== '1' ? '<p>لسه من غير رد</p>' : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حاجة هنا.</p>');
@@ -243,7 +261,7 @@ const views = {
     <input name="phone" type="tel" inputmode="tel" placeholder="رقم الموبايل">
     <select name="platform">${opts(pf)}</select><textarea name="details" placeholder="التفاصيل"></textarea><label>المتابعة الجاية <input type="date" name="next"></label><button>إضافة المهتم</button></form>`) +
     (list.map(l => `<div class="item ${l.due ? 'due' : ''}"><b>${esc(l.name)}</b>${phone(l)}
-    <p>${pf[l.platform]}، جاري المتابعة، آخر متابعة ${new Date(l.lastFollow).toLocaleDateString('ar-EG')}</p>
+    <p>${pf[l.platform]}، جاري المتابعة، آخر متابعة ${new Date(l.lastFollow).toLocaleDateString('ar-EG-u-nu-latn')}</p>
     <p>${esc(l.details)}</p>${history(l)}<textarea aria-label="متابعة جديدة" placeholder="حصل إيه في المتابعة؟" style="width:100%"></textarea>
     <label>المتابعة الجاية <input type="date" value="${esc(l.next)}"></label>
     <button data-lead="${l.id}" data-s="following">تابعت النهارده</button> <button data-lead="${l.id}" data-s="subscribed">اشترك</button> <button data-lead="${l.id}" data-s="lost">مش مهتم</button>
@@ -252,7 +270,7 @@ const views = {
   },
   subs() {
     return '<h2>الاشتراكات</h2>' + (D.leads.filter(l => l.status === 'subscribed').reverse().map(l => `<div class="item ok"><b>${esc(l.name)}</b>${phone(l)}
-    <p>${pf[l.platform]}، مشترك من ${new Date(l.lastFollow).toLocaleDateString('ar-EG')}${D.me.role === 'manager' ? '، مع ' + who(l.staff) : ''}</p>
+    <p>${pf[l.platform]}، مشترك من ${new Date(l.lastFollow).toLocaleDateString('ar-EG-u-nu-latn')}${D.me.role === 'manager' ? '، مع ' + who(l.staff) : ''}</p>
     <p>${esc(l.details)}</p>${history(l)}${btn(`data-lead="${l.id}" data-s="following"`, 'رجّعه للمتابعة')} ${tools('Leads', l.id, { name: 'الاسم', phone: 'الرقم', details: 'التفاصيل' })}</div>`).join('') || '<p>لسه مفيش مشتركين.</p>');
   },
   lost() {
@@ -265,7 +283,7 @@ const views = {
   log() {
     const a = { alert: 'تنبيه', addContacts: 'أضاف', done: 'رد', reopen: 'أعاد فتح', addLead: 'أضاف مهتم', lead: 'متابعة أو تغيير حالة', edit: 'عدّل', remove: 'حذف', addStaff: 'حفظ موظف', staffSet: 'عدّل موظف', password: 'غيّر الباسورد', logout: 'خروج' };
     const all = [...D.contacts, ...D.leads];
-    return D.log.map(x => `<div class="item">${who(x.by)}: ${a[x.action] || esc(x.action)} ${esc((all.find(r => r.id === x.target) || {}).handle || (all.find(r => r.id === x.target) || {}).name || x.target)}<p>${new Date(x.at).toLocaleString('ar-EG')}</p></div>`).join('');
+    return D.log.map(x => `<div class="item">${who(x.by)}: ${a[x.action] || esc(x.action)} ${esc((all.find(r => r.id === x.target) || {}).handle || (all.find(r => r.id === x.target) || {}).name || x.target)}<p>${new Date(x.at).toLocaleString('ar-EG-u-nu-latn')}</p></div>`).join('');
   },
   pass() {
     return `<form id="password"><h2>تغيير الباسورد</h2><input type="password" name="old" placeholder="الباسورد الحالي" required><input type="password" name="pass" minlength="8" placeholder="الباسورد الجديد (8 على الأقل)" required><button>تغيير الباسورد</button></form>`;
