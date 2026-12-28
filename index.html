@@ -181,7 +181,7 @@ function compare(c, l) {
     line('كومنتات', c.filter(x => x.type === 'comment')), line('رسايل خاص', c.filter(x => x.type === 'message')), line('اترد عليهم', done_(c)),
     line('نسبة الرد', c, rateOf), line('متوسط وقت الرد (ساعة)', c, a => count(a, []).avg), line('مهتمين', l), line('مشتركين', subs_(l))])}</section>`;
 }
-const hints = { 'حركة التفاعل اليومية': 'كام كومنت ورسالة وصلوا كل يوم.', 'خطى العميل': 'من أول ما كلمنا لحد ما اشترك.', 'المنصات': 'الناس جاية منين.', 'سرعة الرد': 'الردود خدت وقت قد إيه.', 'حالة المهتمين': 'المهتمين وصلوا لإيه.', 'ترتيب الفريق': 'الأكتر ردًا في الأول.' };
+const hints = { 'حركة التفاعل اليومية': 'كام كومنت ورسالة وصلوا كل يوم (أو كل شهر لو الفترة طويلة).', 'خطى العميل': 'من أول ما كلمنا لحد ما اشترك.', 'المنصات': 'الناس جاية منين.', 'سرعة الرد': 'الردود خدت وقت قد إيه.', 'حالة المهتمين': 'المهتمين وصلوا لإيه.', 'ترتيب الفريق': 'الأكتر ردًا في الأول.' };
 const views = {
   dash() {
     const at = x => new Date(x.sentAt || x.date), shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return key(d); };
@@ -193,11 +193,12 @@ const views = {
     const num = n => n.toLocaleString('ar-EG-u-nu-latn'), pct = (a, b) => b ? Math.round(a / b * 100) : 0;
     const card = (w, title, body) => `<section class="card w${w}"><h2>${title}</h2><p class="hint">${hints[title] || (title.startsWith('أوقات') ? 'كل ما المربع أغمق، الرسايل أكتر في الوقت ده.' : '')}</p>${body}</section>`;
     const kpi = (label, v, old, unit = '', parts = '') => `<div class="card w2 kpi"><span>${label}</span><strong>${num(v)}${unit}</strong><small class="${v < old ? 'down' : 'up'}">${v === old ? 'زي الفترة اللي قبلها' : (v > old ? '▲ ' : '▼ ') + num(Math.abs(v - old)) + unit + ' عن الفترة اللي قبلها'}</small>${parts}</div>`;
-    const days = [...Array(Math.min(len, 92))].map((_, i) => shift(end, i + 1 - Math.min(len, 92)));
-    const series = type => days.map(d => c.filter(x => x.type === type && key(at(x)) === d).length);
+    const every = [...Array(len)].map((_, i) => shift(start, i));
+    const days = len > 92 ? [...new Set(every.map(d => d.slice(0, 7)))] : every; // فترة طويلة: نقطة لكل شهر
+    const series = type => days.map(d => c.filter(x => x.type === type && key(at(x)).startsWith(d)).length);
     const sc = series('comment'), sm = series('message'), max = Math.max(1, ...sc, ...sm);
-    const pts = s => s.map((v, i) => `${600 - i * 600 / Math.max(1, s.length - 1)},${190 - v / max * 180}`).join(' ');
-    const line = (s, col) => `<polygon points="600,190 ${pts(s)} ${600 - (s.length > 1 ? 600 : 0)},190" fill="${col}" opacity=".12"/><polyline points="${pts(s)}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
+    const pts = s => (s.length < 2 ? [s[0], s[0]] : s).map((v, i) => `${600 - i * 600 / Math.max(1, s.length - 1)},${190 - v / max * 180}`).join(' ');
+    const line = (s, col) => `<polygon points="600,190 ${pts(s)} 0,190" fill="${col}" opacity=".12"/><polyline points="${pts(s)}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
     const colors = ['#0b4563', '#2f8fb3', '#c59a45', '#a8432f', '#6bb6cc', '#8a9ba5'];
     const donut = rows => {
       const sum = rows.reduce((s, r) => s + r[1], 0); let acc = 0;
@@ -218,7 +219,7 @@ const views = {
     }
     if (speed[3][1]) tips.push(`${num(speed[3][1])} رد اتأخر أكتر من يوم.`);
     if (t.leads) tips.push(`من كل ${num(t.leads)} مهتم، اشترك ${num(t.subs)} (${num(pct(t.subs, t.leads))}%).`);
-    return `<div class="range">من <input type="date" id="from" value="${from}"> إلى <input type="date" id="to" value="${to}"> <button data-act="csv">تصدير CSV</button><p>${[['', 'كل المنصات'], ...groups].map(([g, n]) => `<button data-plat="${g}" ${g === plat ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p></div>
+    return `<div class="range"><p>${[[1, 'يوم'], [7, 'أسبوع'], [30, 'شهر'], [365, 'سنة']].map(([n, t]) => `<button data-days="${n}" ${to === key(new Date()) && from === key(Date.now() - (n - 1) * 864e5) ? 'aria-pressed="true"' : ''}>${t}</button>`).join(' ')}</p>من <input type="date" id="from" value="${from}"> إلى <input type="date" id="to" value="${to}"> <button data-act="csv">تصدير CSV</button><p>${[['', 'كل المنصات'], ...groups].map(([g, n]) => `<button data-plat="${g}" ${g === plat ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p></div>
     <div class="board">
     <section class="hero w6"><div class="gauge" style="--v:${t.rate}"><b>${num(t.rate)}%</b><span>نسبة الرد</span></div>${split(c, rateOf)}<div><h2>قراءة الأداء</h2>${tips.map(x => `<p>◆ ${x}</p>`).join('') || '<p>مفيش بيانات في الفترة دي.</p>'}</div></section>
     ${kpi('كومنتات', t.com, p.com, '', split(c.filter(x => x.type === 'comment')))}${kpi('رسايل خاص', t.msg, p.msg, '', split(c.filter(x => x.type === 'message')))}${kpi('ردود', t.done, p.done, '', split(done_(c)))}
@@ -338,6 +339,7 @@ document.addEventListener('click', async e => {
   if (d.act === 'menu') $('nav').classList.toggle('open');
   else if (d.own !== undefined) { onlyMine = !!d.own; render(); }
   else if (d.go || d.show !== undefined) { if (d.go) { tab = d.go; show = 'new'; onlyMine = d.go === 'tasks'; term = ''; } else show = d.show; render(); }
+  else if (d.days) { to = key(new Date()); from = key(Date.now() - (d.days - 1) * 864e5); render(); }
   else if (d.plat !== undefined) { plat = d.plat; render(); }
   else if (d.tab) { tab = d.tab; term = ''; render(); }
   else if (d.act === 'out') logout();
