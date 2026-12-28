@@ -60,6 +60,11 @@ form{display:grid;gap:10px;background:var(--card);padding:16px;border-radius:14p
 button.go{display:block;width:100%;text-align:right;color:var(--ink);border:0;border-right:5px solid var(--brick);text-decoration:underline}
 button[aria-pressed]{background:var(--brick);border-color:var(--brick)}a{color:var(--teal);font-weight:600;margin-left:12px}
 .split{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;justify-content:center}.split em{font-style:normal;font-size:12px;padding:1px 8px;border-radius:20px;color:#fff;background:#7a5c17}.split .facebook{background:#1d5fbf}.split .instagram{background:#a82c72}
+.more summary{cursor:pointer;width:44px;text-align:center;border:1px solid #b9d3de;border-radius:8px;list-style:none;font-size:20px}.more summary::-webkit-details-marker{display:none}.more button{margin:6px 0 0 6px;background:var(--card);color:var(--navy)}
+main:has(#login){max-width:none;min-height:100vh;display:grid;place-content:center;background:linear-gradient(160deg,var(--navy),var(--teal))}
+#login{width:min(380px,92vw);max-width:none;margin:0;padding:28px;border-top:5px solid var(--gold)}#login img{width:280px;max-width:100%}#login h2{font-size:2rem}#login button{background:var(--gold);border-color:var(--gold);color:#08324a;font-weight:800}
+@media(max-width:600px){.scroll table,.scroll tbody,.scroll tr,.scroll td{display:block;white-space:normal}.scroll tr:first-child{display:none}.scroll tr{border:1px solid #dcebf1;border-radius:12px;padding:8px;margin-bottom:10px}
+.scroll td::before{font-weight:800;display:block}.scroll td:nth-child(2)::before{content:'وصله'}.scroll td:nth-child(3)::before{content:'رد'}.scroll td:nth-child(4)::before{content:'نسبة الرد'}.scroll td:nth-child(5)::before{content:'متوسط الرد (ساعة)'}.scroll td:nth-child(6)::before{content:'مهتم'}.scroll td:nth-child(7)::before{content:'مشترك'}}
 </style>
 </head>
 <body>
@@ -103,8 +108,8 @@ let onlyMine = false;
 const isMine = c => D.me.role === 'manager' || c.staff === D.me.user;
 const hot = () => D.contacts.filter(c => c.urgent === '1' && c.status !== 'done');
 const btn = (attr, label) => `<button ${attr}>${label}</button>`;
-const tools = (sh, id, fields) => Object.entries(fields).map(([f, l]) => btn(`data-edit="${f}" data-sheet="${sh}" data-id="${id}"`, 'تعديل ' + l)).join(' ') +
-  (D.me.role === 'manager' ? ' ' + btn(`data-remove="${id}" data-sheet="${sh}"`, 'حذف') : '');
+const tools = (sh, id, fields) => '<details class="more"><summary aria-label="خيارات">⋯</summary>' + Object.entries(fields).map(([f, l]) => btn(`data-edit="${f}" data-sheet="${sh}" data-id="${id}"`, 'تعديل ' + l)).join(' ') +
+  (D.me.role === 'manager' ? ' ' + btn(`data-remove="${id}" data-sheet="${sh}"`, 'حذف') : '') + '</details>';
 const history = l => JSON.parse(l.log || '[]').reverse().map(x => `<p>${new Date(x.at).toLocaleDateString('ar-EG')} (${esc(x.by)}): ${esc(x.text)}</p>`).join('');
 function count(c, l) {
   const done = c.filter(x => x.status === 'done');
@@ -148,6 +153,18 @@ function phone(l) {
   const wa = n.replace(/^\+|^00/, '').replace(/^0/, '20');
   return `<p><bdi dir="ltr">${esc(l.phone)}</bdi> ${link('tel:' + n, 'اتصال')} ${link('https://wa.me/' + wa, 'واتساب')}</p>`;
 }
+function leadReport(list) {
+  const num = n => n.toLocaleString('ar-EG'), state = { following: 'جاري المتابعة', subscribed: 'اشترك', lost: 'مش مهتم' };
+  const chans = [['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['whatsapp', 'واتساب'], ['other', 'أخرى']];
+  const chan = l => ['facebook', 'instagram', 'whatsapp'].includes(l.platform) ? l.platform : 'other';
+  const sum = a => Object.entries(state).map(([k, n]) => `${n}: ${num(a.filter(l => l.status === k).length)}`).join('، ');
+  return `<section class="card w6"><h2>المهتمين لكل موظف</h2>${[...new Set(list.map(l => l.staff))].map(u => {
+    const mine = list.filter(l => l.staff === u);
+    return `<div class="item"><b>${who(u)}: ${num(mine.length)} مهتم</b><p>${sum(mine)}</p>
+    ${chans.map(([k, n]) => { const a = mine.filter(l => chan(l) === k); return `<p>${n}: <b>${num(a.length)}</b>${a.length ? ' (' + sum(a) + ')' : ''}</p>`; }).join('')}
+    <details><summary>الأسامي ووصل لإيه</summary>${mine.map(l => { const last = JSON.parse(l.log || '[]').pop(); return `<p><b>${esc(l.name)}</b> (${pf[l.platform] || 'أخرى'}): ${state[l.status]}${last ? '، آخر متابعة: ' + esc(last.text) : ''}</p>`; }).join('')}</details></div>`;
+  }).join('') || '<p>مفيش مهتمين في الفترة دي.</p>'}</section>`;
+}
 const views = {
   dash() {
     const at = x => new Date(x.sentAt || x.date), shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return key(d); };
@@ -176,7 +193,7 @@ const views = {
     const dayNames = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
     const heat = dayNames.map((_, d) => [...Array(6)].map((_, h) => c.filter(x => at(x).getDay() === d && Math.floor(at(x).getHours() / 4) === h).length));
     const hot = Math.max(1, ...heat.flat());
-    const team = D.staff.map(s => ({ user: s.user, name: s.name, k: count(c.filter(x => x.staff === s.user), l.filter(x => x.staff === s.user)) })).sort((a, b) => b.k.done - a.k.done);
+    const team = D.staff.filter(s => s.role !== 'bot').map(s => ({ user: s.user, name: s.name, k: count(c.filter(x => x.staff === s.user), l.filter(x => x.staff === s.user)) })).sort((a, b) => b.k.done - a.k.done);
     const tips = [];
     if (t.wait) tips.push(`فيه ${num(t.wait)} لسه من غير رد، ابدأ بيهم.`);
     if (c.length) {
@@ -195,6 +212,7 @@ const views = {
     ${card(3, 'سرعة الرد', bars(speed) + split(c, a => count(a, []).avg + ' ساعة') + `<p>متوسط وقت الرد: ${t.avg} ساعة</p>`)}
     ${card(3, 'حالة المهتمين', donut([['جاري المتابعة', 'following'], ['مشترك', 'subscribed'], ['مش مهتم', 'lost']].map(([n, s]) => [n, l.filter(x => x.status === s).length])) + [['جاري المتابعة', 'following'], ['مشترك', 'subscribed'], ['مش مهتم', 'lost']].map(([n, s]) => `<p>${n}: ${split(l.filter(x => x.status === s))}</p>`).join(''))}
     ${card(6, 'أوقات الذروة' + (plat ? ' على ' + groups.find(g => g[0] === plat)[1] : ' لكل المنصات'), `${split(c)}<div class="heat"><span></span>${['12ص', '4ص', '8ص', '12م', '4م', '8م'].map(h => `<small>${h}</small>`).join('')}${heat.map((r, d) => `<small>${dayNames[d]}</small>${r.map(v => `<i style="background:rgba(47,143,179,${.08 + v / hot * .92})" title="${v}">${v || ''}</i>`).join('')}`).join('')}</div>`)}
+    ${leadReport(l)}
     ${card(6, 'ترتيب الفريق', `<div class="scroll"><table><tr><th>الموظف</th><th>وصله</th><th>رد</th><th>نسبة الرد</th><th>متوسط (ساعة)</th><th>مهتم</th><th>مشترك</th></tr>${team.map(({ user, name, k }, i) => `<tr><td>${i + 1}. ${esc(name)}</td><td>${num(k.done + k.wait)}${split(c.filter(x => x.staff === user))}</td><td>${num(k.done)}${split(done_(c.filter(x => x.staff === user)))}</td><td><div class="path"><i style="width:${k.rate}%"></i></div>${num(k.rate)}%${split(c.filter(x => x.staff === user), rateOf)}</td><td>${k.avg}${split(c.filter(x => x.staff === user), a => count(a, []).avg)}</td><td>${num(k.leads)}${split(l.filter(x => x.staff === user))}</td><td>${num(k.subs)}${split(subs_(l.filter(x => x.staff === user)))}</td></tr>`).join('')}</table></div>`)}
     </div>`;
   },
@@ -202,13 +220,14 @@ const views = {
     return `<form id="addContacts"><h2>إضافة ناس للرد عليهم</h2>
     <textarea name="handles" rows="6" placeholder="اسم أو يوزر في كل سطر" required></textarea>
     <select name="platform">${opts(pf)}</select><select name="type">${opts(ty)}</select>
-    ${D.me.role === 'manager' ? `<select name="staff" required>${D.staff.filter(s => s.active !== '0').map(s => `<option value="${esc(s.user)}">${esc(s.name)}</option>`).join('')}</select>` : ''}
+    ${D.me.role === 'manager' ? `<select name="staff" required>${D.staff.filter(s => s.active !== '0' && s.role !== 'bot').map(s => `<option value="${esc(s.user)}">${esc(s.name)}</option>`).join('')}</select>` : ''}
     <label>وقت الكومنت أو الرسالة <input type="datetime-local" name="sentAt"></label><input name="note" placeholder="ملاحظة أو لينك البوست (اختياري)"><button>إضافة</button></form>`;
   },
   staff() {
     return `<form id="addStaff"><h2>إضافة موظف أو تغيير الباسورد</h2><input name="name" placeholder="الاسم" required>
-    <input name="user" placeholder="اسم المستخدم" required><input name="pass" type="password" minlength="8" placeholder="باسورد (8 حروف على الأقل)" required><button>حفظ الموظف</button></form>` +
-    D.staff.map(s => `<div class="item">${esc(s.name)} (${esc(s.user)}) ${btn(`data-newpass="${esc(s.user)}"`, 'باسورد جديد')} ${btn(`data-rename="${esc(s.user)}"`, 'تعديل الاسم')} ${btn(`data-toggle="${esc(s.user)}" data-v="${s.active === '0' ? '' : '0'}"`, s.active === '0' ? 'تشغيل' : 'إيقاف')}</div>`).join('');
+    <input name="user" placeholder="اسم المستخدم" required><input name="pass" type="password" minlength="8" placeholder="باسورد (8 حروف على الأقل)" required>
+    <label><input type="checkbox" name="bot" value="1"> ده حساب أداة الربط (بيضيف الرسايل بس ومش بيشوف حاجة)</label><button>حفظ</button></form>` +
+    D.staff.map(s => `<div class="item">${esc(s.name)} (${esc(s.user)}) ${s.role === 'bot' ? '<b>أداة الربط</b>' : ''} ${btn(`data-newpass="${esc(s.user)}"`, 'باسورد جديد')} ${btn(`data-rename="${esc(s.user)}"`, 'تعديل الاسم')} ${btn(`data-toggle="${esc(s.user)}" data-v="${s.active === '0' ? '' : '0'}"`, s.active === '0' ? 'تشغيل' : 'إيقاف')}</div>`).join('');
   },
   tasks() {
     const list = D.contacts.filter(c => !onlyMine || isMine(c)).filter(c => !show || (c.status === 'done') === (show === 'done')).sort((a, b) => String(a.sentAt || a.date).localeCompare(b.sentAt || b.date));
@@ -273,6 +292,7 @@ function render() {
   const boss = D.me.role === 'manager';
   const tabs = boss ? { dash: 'التحليلات', urgent: 'تنبيه', add: 'إضافة أسامي', tasks: 'الردود', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', staff: 'الموظفين', log: 'النشاط', pass: 'الباسورد' }
     : { alerts: 'الإشعارات', urgent: 'تنبيه', tasks: 'الردود', add: 'إضافة أسامي', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', mine: 'أرقامي', pass: 'الباسورد' };
+  if (D.me.role === 'bot') { for (const k in tabs) delete tabs[k]; tabs.add = 'إضافة رسايل'; }
   if (!tabs[tab]) tab = Object.keys(tabs)[0];
   const n = D.leads.filter(l => l.due).length + D.contacts.filter(c => isMine(c) && c.status !== 'done').length;
   $('#app').innerHTML = `<header><button class="menu" data-act="menu" aria-label="القائمة">☰</button><img src="logo.png" alt="خطى"><h1>ميديا خطى</h1><span>${esc(D.me.name)}</span>
@@ -330,7 +350,7 @@ document.addEventListener('change', e => { if (e.target.id === 'from') { from = 
 function csv() {
   const cell = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   const lines = [['النوع', 'التاريخ', 'الاسم', 'المنصة', 'الموظف', 'الحالة', 'الرد أو التفاصيل', 'الرقم'],
-    ...D.contacts.filter(inRange).map(c => [ty[c.type], c.sentAt || c.date, c.handle, pf[c.platform], D.names[c.staff], c.status === 'done' ? 'تم الرد' : 'لسه', c.reply]),
+    ...D.contacts.filter(inRange).map(c => [ty[c.type], c.sentAt || c.date, c.handle, pf[c.platform], D.names[c.staff] || 'بدون موظف', c.status === 'done' ? 'تم الرد' : 'لسه', c.reply]),
     ...D.leads.filter(inRange).map(l => ['مهتم', l.date, l.name, pf[l.platform], D.names[l.staff], { following: 'متابعة', subscribed: 'مشترك', lost: 'مش مهتم' }[l.status], l.details, l.phone])];
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
