@@ -72,6 +72,7 @@ main:has(#login){max-width:none;min-height:100vh;display:grid;place-content:cent
 .person{border:2px solid #dcebf1;border-radius:14px;padding:12px;margin-top:16px}.person h3{margin:0;color:var(--navy);font-size:1.3rem}
 .matrix{overflow-x:auto}.matrix th{background:#e6f2f7;font-size:13px}.matrix td,.matrix th{text-align:center;padding:8px 6px}.matrix tr:nth-child(odd) td{background:#f3f9fb}
 summary{cursor:pointer;font-weight:700;margin:8px 0}.tag{padding:2px 8px;border-radius:12px;color:#fff;background:#1f6f8f}.tag.subscribed{background:#17724f}.tag.lost{background:var(--brick)}
+.add summary{background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px}.add form{margin-top:8px}
 </style>
 </head>
 <body>
@@ -120,10 +121,11 @@ const tools = (sh, id, fields) => '<details class="more"><summary aria-label="خ
 const history = l => JSON.parse(l.log || '[]').reverse().map(x => `<p>${new Date(x.at).toLocaleDateString('ar-EG-u-nu-latn')} (${esc(x.by)}): ${esc(x.text)}</p>`).join('');
 function count(c, l) {
   const done = c.filter(x => x.status === 'done');
-  const hrs = done.reduce((s, x) => s + Math.max(0, new Date(x.doneAt) - new Date(x.sentAt || x.date)) / 36e5, 0);
+  const timed = done.filter(x => x.doneAt !== x.sentAt);
+  const hrs = timed.reduce((s, x) => s + Math.max(0, new Date(x.doneAt) - new Date(x.sentAt || x.date)) / 36e5, 0);
   return { com: c.filter(x => x.type === 'comment').length, msg: c.filter(x => x.type === 'message').length,
     done: done.length, wait: c.length - done.length, rate: c.length ? Math.round(done.length / c.length * 100) : 0,
-    avg: done.length ? (hrs / done.length).toFixed(1) : '-', leads: l.length, subs: l.filter(x => x.status === 'subscribed').length };
+    avg: timed.length ? (hrs / timed.length).toFixed(1) : '-', leads: l.length, subs: l.filter(x => x.status === 'subscribed').length };
 }
 function chart(list) {
   const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return d; });
@@ -163,7 +165,8 @@ function phone(l) {
 const stages = [['following', 'جاري المتابعة'], ['subscribed', 'اشترك'], ['lost', 'مش مهتم']];
 const table = (head, body) => `<div class="matrix"><table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${body.map(r => `<tr>${r.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</table></div>`;
 const tiles = a => `<div class="tiles"><div><b>${a.length}</b>كل المهتمين</div>${stages.map(([k, n]) => `<div class="${k}"><b>${a.filter(l => l.status === k).length}</b>${n}</div>`).join('')}</div>`;
-function leadReport(list) {
+function leadReport(all) {
+  const list = all.filter(l => D.staff.some(s => s.user === l.staff && s.role !== 'bot')); // المدير ملوش تقرير أداء
   const chans = [['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['whatsapp', 'واتساب'], ['other', 'أخرى']];
   const chan = l => ['facebook', 'instagram', 'whatsapp'].includes(l.platform) ? l.platform : 'other';
   const row = (label, a) => [label, ...stages.map(([k]) => a.filter(l => l.status === k).length), `<b>${a.length}</b>`];
@@ -182,6 +185,15 @@ function compare(c, l) {
     line('نسبة الرد', c, rateOf), line('متوسط وقت الرد (ساعة)', c, a => count(a, []).avg), line('مهتمين', l), line('مشتركين', subs_(l))])}</section>`;
 }
 const hints = { 'حركة التفاعل اليومية': 'كام كومنت ورسالة وصلوا كل يوم (أو كل شهر لو الفترة طويلة).', 'خطى العميل': 'من أول ما كلمنا لحد ما اشترك.', 'المنصات': 'الناس جاية منين.', 'سرعة الرد': 'الردود خدت وقت قد إيه.', 'حالة المهتمين': 'المهتمين وصلوا لإيه.', 'ترتيب الفريق': 'الأكتر ردًا في الأول.' };
+const staffOptions = sel => D.staff.filter(s => s.role !== 'bot' && (s.active !== '0' || s.user === sel)).map(s => `<option value="${esc(s.user)}" ${s.user === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+function addOne(type) {
+  const name = type === 'comment' ? 'كومنت' : 'مسدج';
+  return `<details class="add"><summary>➕ ضيف ${name}</summary><form id="addContacts"><input type="hidden" name="type" value="${type}">
+  <input name="handles" placeholder="اسم العميل أو اليوزر" required><select name="platform">${opts(pf)}</select>
+  <textarea name="note" placeholder="نص ال${name}" required></textarea><textarea name="reply" placeholder="الرد (سيبه فاضي لو لسه محدش رد)"></textarea>
+  ${D.me.role === 'manager' ? `<label>مين اللي رد <select name="staff" required><option value="">اختار الموظف</option>${staffOptions()}</select></label>` : ''}
+  <label>تاريخ ال${name} <input type="datetime-local" name="sentAt"></label><label>تاريخ الرد <input type="datetime-local" name="doneAt"></label><button>حفظ ال${name}</button></form></details>`;
+}
 const views = {
   dash() {
     const at = x => new Date(x.sentAt || x.date), shift = (k, n) => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + n); return key(d); };
@@ -206,7 +218,7 @@ const views = {
       return `<div class="donut" style="background:conic-gradient(${sum ? stops : '#dcebf1 0 100%'})"><b>${num(sum)}</b></div>` + rows.map((r, i) => `<p class="key"><i style="background:${colors[i]}"></i>${r[0]}<b>${num(r[1])} (${num(pct(r[1], sum))}%)</b></p>`).join('');
     };
     const bars = rows => { const m = Math.max(1, ...rows.map(r => r[1])); return rows.map(r => `<p class="key">${r[0]}<b>${num(r[1])}</b></p><div class="path"><i style="width:${r[1] / m * 100}%"></i></div>`).join(''); };
-    const done = c.filter(x => x.status === 'done'), hours = done.map(x => (new Date(x.doneAt) - at(x)) / 36e5);
+    const done = c.filter(x => x.status === 'done'), hours = done.filter(x => x.doneAt !== x.sentAt).map(x => (new Date(x.doneAt) - at(x)) / 36e5);
     const speed = [['أقل من ساعة', 0, 1], ['من ساعة لـ 4', 1, 4], ['من 4 لـ 24', 4, 24], ['أكتر من يوم', 24, Infinity]].map(([n, a, b]) => [n, hours.filter(h => Math.max(0, h) >= a && Math.max(0, h) < b).length]);
     const dayNames = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
     const heat = dayNames.map((_, d) => [...Array(6)].map((_, h) => c.filter(x => at(x).getDay() === d && Math.floor(at(x).getHours() / 4) === h).length));
@@ -248,12 +260,14 @@ const views = {
     <label><input type="checkbox" name="bot" value="1"> ده حساب أداة الربط (بيضيف الرسايل بس ومش بيشوف حاجة)</label><button>حفظ</button></form>` +
     D.staff.map(s => `<div class="item">${esc(s.name)} (${esc(s.user)}) ${s.role === 'bot' ? '<b>أداة الربط</b>' : ''} ${btn(`data-newpass="${esc(s.user)}"`, 'باسورد جديد')} ${btn(`data-rename="${esc(s.user)}"`, 'تعديل الاسم')} ${btn(`data-toggle="${esc(s.user)}" data-v="${s.active === '0' ? '' : '0'}"`, s.active === '0' ? 'تشغيل' : 'إيقاف')}</div>`).join('');
   },
-  tasks() {
-    const list = D.contacts.filter(c => !onlyMine || isMine(c)).filter(c => !show || (c.status === 'done') === (show === 'done')).sort((a, b) => String(a.sentAt || a.date).localeCompare(b.sentAt || b.date));
-    return (D.me.role === 'manager' ? '' : `<p><button data-own="" ${onlyMine ? '' : 'aria-pressed="true"'}>كل الموظفين</button> <button data-own="1" ${onlyMine ? 'aria-pressed="true"' : ''}>بتوعي</button></p>`) + `<p>${[['new', 'لسه من غير رد'], ['done', 'اترد عليهم'], ['', 'الكل']].map(([v, n]) => `<button data-show="${v}" ${v === show ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p>` + (list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
+  msgs() { return views.tasks('message'); },
+  tasks(type = 'comment') {
+    const list = D.contacts.filter(c => c.type === type && (!onlyMine || isMine(c))).filter(c => !show || (c.status === 'done') === (show === 'done')).sort((a, b) => String(a.sentAt || a.date).localeCompare(b.sentAt || b.date));
+    return addOne(type) + (D.me.role === 'manager' ? '' : `<p><button data-own="" ${onlyMine ? '' : 'aria-pressed="true"'}>كل الموظفين</button> <button data-own="1" ${onlyMine ? 'aria-pressed="true"' : ''}>بتوعي</button></p>`) + `<p>${[['new', 'لسه من غير رد'], ['done', 'اترد عليهم'], ['', 'الكل']].map(([v, n]) => `<button data-show="${v}" ${v === show ? 'aria-pressed="true"' : ''}>${n}</button>`).join(' ')}</p>` + (list.map(c => `<div class="item ${c.status === 'done' ? 'ok' : ''}"><b dir="auto">${esc(c.handle)}</b>
     <p>${ty[c.type]} على ${pf[c.platform]}، مع ${who(c.staff)}</p><p>${esc(c.note)}</p><p>وصل: ${new Date(c.sentAt || c.date).toLocaleString('ar-EG-u-nu-latn')}</p><p>${where(c)}</p>
     <p>${!isMine(c) ? '' : tools('Contacts', c.id, c.status === 'done' ? { handle: 'الاسم', note: 'الملاحظة', reply: 'الرد' } : { handle: 'الاسم', note: 'الملاحظة' })}</p>
     ${D.me.role === 'manager' && c.status !== 'done' ? `<p>${btn(`data-alert="${c.id}" data-v="${c.urgent === '1' ? '' : '1'}"`, c.urgent === '1' ? 'إلغاء التنبيه' : 'ابعت تنبيه')}</p>` : ''}
+    ${D.me.role === 'manager' ? `<p><label>مين اللي رد/مسؤول: <select data-assign="${c.id}">${c.staff ? '' : '<option value="">اختار</option>'}${staffOptions(c.staff)}</select></label></p>` : ''}
     ${c.status === 'done' ? `<p>تمام ✓ ${esc(c.reply)}</p>${isMine(c) ? btn(`data-reopen="${c.id}"`, 'إعادة فتح') : ''}` : !isMine(c) && c.urgent !== '1' ? '<p>لسه من غير رد</p>' : `<input placeholder="رديت بإيه؟ وإيه المتابعة؟" aria-label="الرد"> <button data-done="${c.id}">تمام</button>`}</div>`).join('') || '<p>مفيش حاجة هنا.</p>');
   },
   leads(onlyDue) {
@@ -282,7 +296,7 @@ const views = {
     return stats([[k.done, 'رديت'], [k.wait, 'لسه'], [k.rate + '%', 'نسبة ردك'], [k.subs, 'مشترك']]) + chart(D.contacts.filter(isMine));
   },
   log() {
-    const a = { alert: 'تنبيه', addContacts: 'أضاف', done: 'رد', reopen: 'أعاد فتح', addLead: 'أضاف مهتم', lead: 'متابعة أو تغيير حالة', edit: 'عدّل', remove: 'حذف', addStaff: 'حفظ موظف', staffSet: 'عدّل موظف', password: 'غيّر الباسورد', logout: 'خروج' };
+    const a = { assign: 'حدد الموظف', alert: 'تنبيه', addContacts: 'أضاف', done: 'رد', reopen: 'أعاد فتح', addLead: 'أضاف مهتم', lead: 'متابعة أو تغيير حالة', edit: 'عدّل', remove: 'حذف', addStaff: 'حفظ موظف', staffSet: 'عدّل موظف', password: 'غيّر الباسورد', logout: 'خروج' };
     const all = [...D.contacts, ...D.leads];
     return D.log.map(x => `<div class="item">${who(x.by)}: ${a[x.action] || esc(x.action)} ${esc((all.find(r => r.id === x.target) || {}).handle || (all.find(r => r.id === x.target) || {}).name || x.target)}<p>${new Date(x.at).toLocaleString('ar-EG-u-nu-latn')}</p></div>`).join('');
   },
@@ -300,7 +314,7 @@ const views = {
   },
   alerts() {
     const wait = D.contacts.filter(c => isMine(c) && c.status !== 'done').length;
-    return (wait ? `<button class="item due go" data-go="tasks">عندك ${wait} لسه محتاجين رد. دوس هنا تشوفهم</button>` : '') + views.leads(true);
+    return (wait ? [['tasks', 'comment', 'كومنت'], ['msgs', 'message', 'مسدج']].map(([go, type, n]) => { const k = D.contacts.filter(c => isMine(c) && c.type === type && c.status !== 'done').length; return k ? `<button class="item due go" data-go="${go}">عندك ${k} ${n} لسه محتاجين رد. دوس هنا تشوفهم</button>` : ''; }).join('') : '') + views.leads(true);
   }
 };
 function filter() {
@@ -309,8 +323,8 @@ function filter() {
 }
 function render() {
   const boss = D.me.role === 'manager';
-  const tabs = boss ? { dash: 'التحليلات', urgent: 'تنبيه', add: 'إضافة أسامي', tasks: 'الردود', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', staff: 'الموظفين', log: 'النشاط', pass: 'الباسورد' }
-    : { alerts: 'الإشعارات', urgent: 'تنبيه', tasks: 'الردود', add: 'إضافة أسامي', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', mine: 'أرقامي', pass: 'الباسورد' };
+  const tabs = boss ? { dash: 'التحليلات', urgent: 'تنبيه', add: 'إضافة أسامي', tasks: 'كومنتات', msgs: 'المسدجات', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', staff: 'الموظفين', log: 'النشاط', pass: 'الباسورد' }
+    : { alerts: 'الإشعارات', urgent: 'تنبيه', tasks: 'كومنتات', msgs: 'المسدجات', add: 'إضافة أسامي', leads: 'المهتمين', subs: 'الاشتراكات', lost: 'مش مهتم', mine: 'أرقامي', pass: 'الباسورد' };
   if (D.me.role === 'bot') { for (const k in tabs) delete tabs[k]; tabs.add = 'إضافة رسايل'; }
   if (!tabs[tab]) tab = Object.keys(tabs)[0];
   const n = D.leads.filter(l => l.due).length + D.contacts.filter(c => isMine(c) && c.status !== 'done').length;
@@ -328,7 +342,7 @@ document.addEventListener('submit', async e => {
     if (f.id === 'login') { token = (await call('login', v)).token; sessionStorage.setItem('t', token); tab = ''; await run('get'); }
     else {
       if (v.handles) v.handles = v.handles.split('\n').map(x => x.trim()).filter(Boolean);
-      if (v.sentAt) v.sentAt = new Date(v.sentAt).toISOString();
+      for (const k of ['sentAt', 'doneAt']) if (v[k]) v[k] = new Date(v[k]).toISOString();
       await run(f.id, v, 'اتحفظ');
     }
   } catch { btn.disabled = false; }
@@ -338,7 +352,7 @@ document.addEventListener('click', async e => {
   const d = b.dataset;
   if (d.act === 'menu') $('nav').classList.toggle('open');
   else if (d.own !== undefined) { onlyMine = !!d.own; render(); }
-  else if (d.go || d.show !== undefined) { if (d.go) { tab = d.go; show = 'new'; onlyMine = d.go === 'tasks'; term = ''; } else show = d.show; render(); }
+  else if (d.go || d.show !== undefined) { if (d.go) { tab = d.go; show = 'new'; onlyMine = d.go !== 'urgent'; term = ''; } else show = d.show; render(); }
   else if (d.days) { to = key(new Date()); from = key(Date.now() - (d.days - 1) * 864e5); render(); }
   else if (d.plat !== undefined) { plat = d.plat; render(); }
   else if (d.tab) { tab = d.tab; term = ''; render(); }
@@ -365,6 +379,7 @@ document.addEventListener('click', async e => {
   else if (d.lead) { b.disabled = true; run('lead', { id: d.lead, status: d.s, text: b.parentNode.querySelector('textarea')?.value, next: d.s === 'following' ? b.parentNode.querySelector('input')?.value : '' }, d.s === 'subscribed' ? 'اتنقل للاشتراكات' : 'اتحفظ').catch(() => b.disabled = false); }
 });
 document.addEventListener('click', e => { if (!e.target.closest('nav,.menu')) $('nav')?.classList.remove('open'); });
+document.addEventListener('change', e => { const id = e.target.dataset.assign; if (id && e.target.value) run('assign', { id, staff: e.target.value }, 'اتحدد'); });
 document.addEventListener('input', e => { if (e.target.type === 'search') { term = e.target.value; filter(); } });
 document.addEventListener('change', e => { if (e.target.id === 'from') { from = e.target.value; render(); } if (e.target.id === 'to') { to = e.target.value; render(); } });
 function csv() {
